@@ -1,0 +1,198 @@
+server:
+  port: ${SERVER_PORT:8083}
+
+spring:
+  application:
+    name: room-service
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 5000
+            read-timeout: 10000
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/hotel_management_db}
+    driver-class-name: org.postgresql.Driver
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:password123}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+    table: flyway_schema_history_room
+
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 50MB
+
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:roomly}
+    password: ${SPRING_RABBITMQ_PASSWORD:roomly123}
+
+roomly:
+  events:
+    enabled: ${ROOMLY_EVENTS_ENABLED:true}
+
+jwt:
+  secret: ${JWT_SECRET:ThisIsMySuperSecretKeyForHotelManagementApplication2026}
+  access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:86400000}
+  refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+
+internal:
+  token:
+    secret: ${INTERNAL_TOKEN_SECRET:Roomly-Internal-Service-Secret-2026}
+
+app:
+  seeder:
+    enabled: ${APP_SEEDER_ENABLED:false}
+    image:
+      base-path: ${APP_SEEDER_IMAGE_BASE_PATH:/seed-images}
+  cors:
+    allowed-origin: ${APP_CORS_ALLOWED_ORIGIN:http://localhost:5173}
+  cookie:
+    secure: ${APP_COOKIE_SECURE:false}
+    same-site: ${APP_COOKIE_SAME_SITE:Lax}
+  rate-limit:
+    enabled: ${APP_RATE_LIMIT_ENABLED:true}
+    skip-paths:
+      - /actuator
+      - /swagger-ui
+      - /v3/api-docs
+      - /api/internal
+    default-limit:
+      capacity: ${APP_RATE_LIMIT_DEFAULT_CAPACITY:100}
+      refill-tokens: ${APP_RATE_LIMIT_DEFAULT_REFILL_TOKENS:100}
+      refill-period: ${APP_RATE_LIMIT_DEFAULT_REFILL_PERIOD:1m}
+    endpoints:
+      - path: /api/admin/hotels/rooms/**
+        capacity: ${APP_RATE_LIMIT_ROOM_CAPACITY:50}
+        refill-tokens: ${APP_RATE_LIMIT_ROOM_REFILL_TOKENS:50}
+        refill-period: ${APP_RATE_LIMIT_ROOM_REFILL_PERIOD:1m}
+      - path: /api/admin/hotels/*/rooms
+        capacity: ${APP_RATE_LIMIT_ROOM_LIST_CAPACITY:30}
+        refill-tokens: ${APP_RATE_LIMIT_ROOM_LIST_REFILL_TOKENS:30}
+        refill-period: ${APP_RATE_LIMIT_ROOM_LIST_REFILL_PERIOD:1m}
+      - path: /api/admin/rooms/*/images
+        capacity: 20
+        refill-tokens: 20
+        refill-period: 1m
+      - path: /api/admin/amenities/**
+        capacity: 50
+        refill-tokens: 50
+        refill-period: 1m
+
+      - path: /api/admin/rooms/*/units/bulk
+        capacity: 5
+        refill-tokens: 5
+        refill-period: PT1M
+
+      - path: /api/admin/rooms/*/units
+        capacity: 30
+        refill-tokens: 30
+        refill-period: PT1M
+
+      - path: /api/admin/rooms/units/*
+        capacity: 30
+        refill-tokens: 30
+        refill-period: PT1M
+
+      - path: /api/admin/rooms/*/availability/bulk
+        capacity: 5
+        refill-tokens: 5
+        refill-period: PT1M
+
+      - path: /api/admin/rooms/*/availability
+        capacity: 20
+        refill-tokens: 20
+        refill-period: PT1M
+
+      - path: /api/admin/rooms/availability/*
+        capacity: 30
+        refill-tokens: 30
+        refill-period: PT1M
+      - path: /api/admin/rooms/*/amenities/**
+        capacity: 30
+        refill-tokens: 30
+        refill-period: 1m
+      - path: /api/admin/rooms/*/composition
+        capacity: 30
+        refill-tokens: 30
+        refill-period: 1m
+      - path: /api/admin/rooms/composition/*
+        capacity: 30
+        refill-tokens: 30
+        refill-period: 1m
+      - path: /api/admin/rooms/*/policies
+        capacity: 30
+        refill-tokens: 30
+        refill-period: 1m
+      - path: /api/admin/rooms/policies/*
+        capacity: 30
+        refill-tokens: 30
+        refill-period: 1m
+      - path: /api/admin/rooms/*/prices
+        capacity: 30
+        refill-tokens: 30
+        refill-period: 1m
+      - path: /api/admin/rooms/prices/*
+        capacity: 30
+        refill-tokens: 30
+        refill-period: 1m
+      - path: /api/admin/rooms/images/*
+        capacity: 20
+        refill-tokens: 20
+        refill-period: 1m
+      - path: /api/admin/rooms/*/occupy
+        capacity: 30
+        refill-tokens: 30
+        refill-period: 1m
+      - path: /api/rooms/*/availability/reserve
+        capacity: 15
+        refill-tokens: 15
+        refill-period: 1m
+      - path: /api/rooms/*/availability/release
+        capacity: 100
+        refill-tokens: 100
+        refill-period: 1m
+      - path: /api/amenities/**
+        capacity: 60
+        refill-tokens: 60
+        refill-period: 1m
+      - path: /api/rooms/**
+        capacity: 60
+        refill-tokens: 60
+        refill-period: 1m
+
+cloudinary:
+  cloud-name: ${CLOUDINARY_CLOUD_NAME:dtjzzasce}
+  api-key: ${CLOUDINARY_API_KEY:448862752314647}
+  api-secret: ${CLOUDINARY_API_SECRET:D2X8SXmifUvKiFm7bIsWs6EpSWY}
+
+eureka:
+  instance:
+    prefer-ip-address: true
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE:http://localhost:8761/eureka}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

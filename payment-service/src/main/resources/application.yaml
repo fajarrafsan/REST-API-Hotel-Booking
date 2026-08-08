@@ -1,0 +1,70 @@
+server:
+  port: ${SERVER_PORT:8085}
+
+spring:
+  application:
+    name: payment-service
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 5000
+            read-timeout: 10000
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/payment_db}
+    driver-class-name: org.postgresql.Driver
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 0
+    table: flyway_schema_history_payment
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:roomly}
+    password: ${SPRING_RABBITMQ_PASSWORD:roomly123}
+
+roomly:
+  events:
+    enabled: ${ROOMLY_EVENTS_ENABLED:true}
+
+jwt:
+  secret: ${JWT_SECRET:ThisIsMySuperSecretKeyForHotelManagementApplication2026}
+  access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:86400000}
+
+internal:
+  token:
+    secret: ${INTERNAL_TOKEN_SECRET:Roomly-Internal-Service-Secret-2026}
+
+midtrans:
+  # Snap create token
+  base-url: ${MIDTRANS_BASE_URL:https://app.sandbox.midtrans.com}
+  # Core API: cancel / refund / status (different host from Snap)
+  api-base-url: ${MIDTRANS_API_BASE_URL:https://api.sandbox.midtrans.com}
+  server-key: ${MIDTRANS_SERVER_KEY:YOUR_MIDTRANS_SERVER_KEY}
+  client-key: ${MIDTRANS_CLIENT_KEY:YOUR_MIDTRANS_CLIENT_KEY}
+
+
+eureka:
+  instance:
+    prefer-ip-address: true
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+
+booking-service:
+  url: ${BOOKING_SERVICE_URL:http://localhost:8084}

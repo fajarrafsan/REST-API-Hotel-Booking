@@ -1,0 +1,122 @@
+package com.Roomly.hotel_management_system.exception;
+
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+        private ApiErrorResponse buildErrorResponse(
+                        HttpStatus status,
+                        String message,
+                        Object errors,
+                        HttpServletRequest request) {
+
+                return ApiErrorResponse.builder()
+                                .timestamp(LocalDateTime.now())
+                                .status(status.value())
+                                .error(status.getReasonPhrase())
+                                .message(message)
+                                .errors(errors)
+                                .path(request.getRequestURI())
+                                .build();
+        }
+
+        @ExceptionHandler(ResourceNotFoundException.class)
+        public ResponseEntity<ApiErrorResponse> handleResourceNotFound(
+                        ResourceNotFoundException ex,
+                        HttpServletRequest request) {
+
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                                .body(
+                                                buildErrorResponse(
+                                                                HttpStatus.NOT_FOUND,
+                                                                ex.getMessage(),
+                                                                null,
+                                                                request));
+        }
+
+        @ExceptionHandler(EmailAlreadyExistsException.class)
+        public ResponseEntity<ApiErrorResponse> handleEmailAlreadyExists(
+                        EmailAlreadyExistsException ex,
+                        HttpServletRequest request) {
+
+                return ResponseEntity.badRequest()
+                                .body(
+                                                buildErrorResponse(
+                                                                HttpStatus.BAD_REQUEST,
+                                                                ex.getMessage(),
+                                                                null,
+                                                                request));
+        }
+
+        @ExceptionHandler(MethodArgumentNotValidException.class)
+        public ResponseEntity<ApiErrorResponse> handleValidationException(
+                        MethodArgumentNotValidException ex,
+                        HttpServletRequest request) {
+
+                Map<String, String> validationErrors = new HashMap<>();
+
+                ex.getBindingResult()
+                                .getFieldErrors()
+                                .forEach(error -> validationErrors.put(
+                                                error.getField(),
+                                                error.getDefaultMessage()));
+
+                return ResponseEntity.badRequest()
+                                .body(
+                                                buildErrorResponse(
+                                                                HttpStatus.BAD_REQUEST,
+                                                                "Validation failed",
+                                                                validationErrors,
+                                                                request));
+        }
+
+        @ExceptionHandler(InvalidCredentialsException.class)
+        public ResponseEntity<ApiErrorResponse> handleInvalidCredentials(
+                        InvalidCredentialsException ex,
+                        HttpServletRequest request) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                                .body(
+                                                buildErrorResponse(
+                                                                HttpStatus.UNAUTHORIZED,
+                                                                ex.getMessage(),
+                                                                null,
+                                                                request));
+        }
+
+        @ExceptionHandler(InvalidTokenException.class)
+        public ResponseEntity<ApiErrorResponse> handleInvalidToken(
+                        InvalidTokenException ex,
+                        HttpServletRequest request) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                                .body(
+                                                buildErrorResponse(
+                                                                HttpStatus.UNAUTHORIZED,
+                                                                ex.getMessage(),
+                                                                null,
+                                                                request));
+        }
+
+        @ExceptionHandler(Exception.class)
+        public ResponseEntity<ApiErrorResponse> handleGeneric(
+                        Exception ex,
+                        HttpServletRequest request) {
+                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                                .body(
+                                                buildErrorResponse(
+                                                                HttpStatus.INTERNAL_SERVER_ERROR,
+                                                                ex.getMessage(),
+                                                                null,
+                                                                request));
+        }
+}

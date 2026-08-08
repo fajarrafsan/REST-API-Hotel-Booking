@@ -1,0 +1,9 @@
+INSERT INTO notification_templates (event_type, channel, title_template, message_template, is_active, created_at, updated_at) VALUES
+('INVOICE_ISSUED', 'IN_APP', 'Invoice {{invoiceNumber}} Ready', 'Invoice {{invoiceNumber}} for booking {{bookingCode}} is ready. Total: {{currency}} {{totalAmount}}.', TRUE, NOW(), NOW()),
+('INVOICE_ISSUED', 'EMAIL', 'Invoice {{invoiceNumber}} for {{bookingCode}}', 'Hi {{guestName}},<br/><br/>Thank you for your payment. Invoice <b>{{invoiceNumber}}</b> has been issued for booking <b>{{bookingCode}}</b>.<br/><br/>Hotel: {{hotelName}}<br/>Room: {{roomName}}<br/>Stay: {{checkInDate}} to {{checkOutDate}} ({{nightsCount}} night(s))<br/>Total paid: <b>{{currency}} {{totalAmount}}</b><br/>Invoice date: {{invoiceDate}}<br/><br/>You can view the full breakdown in your account at any time.', TRUE, NOW(), NOW()),
+
+('INVOICE_VOIDED', 'IN_APP', 'Invoice {{invoiceNumber}} Voided', 'Invoice {{invoiceNumber}} for booking {{bookingCode}} has been voided.', TRUE, NOW(), NOW()),
+('INVOICE_VOIDED', 'EMAIL', 'Invoice {{invoiceNumber}} Has Been Voided', 'Hi {{guestName}},<br/><br/>Invoice <b>{{invoiceNumber}}</b> for booking <b>{{bookingCode}}</b> has been voided and is no longer payable.<br/>Reason: {{voidReason}}<br/><br/>Please contact us if you have any questions.', TRUE, NOW(), NOW()),
+
+('INVOICE_REFUNDED', 'IN_APP', 'Invoice {{invoiceNumber}} Refunded', 'Invoice {{invoiceNumber}} for booking {{bookingCode}} has been marked as refunded.', TRUE, NOW(), NOW()),
+('INVOICE_REFUNDED', 'EMAIL', 'Invoice {{invoiceNumber}} Refunded', 'Hi {{guestName}},<br/><br/>Invoice <b>{{invoiceNumber}}</b> for booking <b>{{bookingCode}}</b> has been marked as refunded for <b>{{currency}} {{totalAmount}}</b>.<br/><br/>Depending on your bank, the funds may take a few business days to appear.', TRUE, NOW(), NOW());

@@ -1,0 +1,38 @@
+# === ENVIRONMENT ===
+.env
+.env.*
+
+# === JAVA / BUILD ===
+target/
+build/
+*.jar
+*.war
+*.class
+
+# === IDE ===
+.idea/
+*.iml
+.vscode/
+*.code-workspace
+.settings/
+.project
+.classpath
+.factorypath
+*.swp
+*.swo
+*~
+
+# === OS ===
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# === DOCKER VOLUMES ===
+pgdata/
+
+# === UPLOADS ===
+uploads/
+
+# === LOGS ===
+*.log
+logs/

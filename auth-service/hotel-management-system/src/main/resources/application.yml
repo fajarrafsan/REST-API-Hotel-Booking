@@ -1,0 +1,119 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: auth-service
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/hotel_management_db}
+    driver-class-name: org.postgresql.Driver
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:password123}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+    table: flyway_schema_history_auth
+
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ${MAIL_USERNAME:fajar.rafsan02@gmail.com}
+    password: ${MAIL_PASSWORD:gygnmnmfcrjismgh}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+
+jwt:
+  secret: ${JWT_SECRET:ThisIsMySuperSecretKeyForHotelManagementApplication2026}
+  access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:86400000}
+  refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+
+app:
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+  cookie:
+    secure: ${APP_COOKIE_SECURE:false}
+    same-site: ${APP_COOKIE_SAME_SITE:Lax}
+  cors:
+    allowed-origin: ${APP_CORS_ALLOWED_ORIGIN:http://localhost:5173}
+  rate-limit:
+    enabled: true
+    skip-paths:
+      - /swagger-ui
+      - /v3/api-docs
+      - /api/internal/**
+      - /actuator/**
+    default-limit:
+      capacity: 100
+      refill-tokens: 100
+      refill-period: 1m
+    endpoints:
+      - path: /api/auth/login
+        capacity: 5
+        refill-tokens: 5
+        refill-period: 1m
+      - path: /api/auth/google
+        capacity: 5
+        refill-tokens: 5
+        refill-period: 1m
+      - path: /api/auth/register
+        capacity: 3
+        refill-tokens: 3
+        refill-period: 1m
+      - path: /api/auth/admin/verify-otp
+        capacity: 5
+        refill-tokens: 5
+        refill-period: 1m
+      - path: /api/auth/refresh
+        capacity: 20
+        refill-tokens: 20
+        refill-period: 1m
+      - path: /api/auth/me
+        capacity: 60
+        refill-tokens: 60
+        refill-period: 1m
+      - path: /api/auth/logout
+        capacity: 10
+        refill-tokens: 10
+        refill-period: 1m
+
+internal:
+  token:
+    secret: ${INTERNAL_TOKEN_SECRET:Roomly-Internal-Service-Secret-2026}
+
+admin:
+  full-name: Default Admin
+  email: ${ADMIN_EMAIL:admin@roomly.com}
+  password: ${ADMIN_PASSWORD:Admin@123}
+
+eureka:
+  instance:
+    prefer-ip-address: true
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE:http://localhost:8761/eureka}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
