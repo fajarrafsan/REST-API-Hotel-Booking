@@ -65,7 +65,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             WHERE (:userId IS NULL OR n.userId = :userId)
               AND (:notificationType IS NULL OR n.notificationType = :notificationType)
               AND (:channel IS NULL OR n.channel = :channel)
-            ORDER BY n.createdAt DESC
+            ORDER BY n.createdAt DESC, n.id DESC
             """)
     Page<Notification> search(
             @Param("userId") Long userId,

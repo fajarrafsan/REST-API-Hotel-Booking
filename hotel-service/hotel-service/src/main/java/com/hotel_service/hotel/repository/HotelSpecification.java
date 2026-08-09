@@ -4,6 +4,7 @@ import org.springframework.data.jpa.domain.Specification;
 
 import com.hotel_service.hotel.models.Hotel;
 import com.hotel_service.hotel.models.HotelStatus;
+import com.hotel_service.hotel.models.PropertyType;
 
 public final class HotelSpecification {
 
@@ -40,6 +41,15 @@ public final class HotelSpecification {
                 return cb.conjunction();
             }
             return cb.equal(root.get("status"), status);
+        };
+    }
+
+    public static Specification<Hotel> propertyTypeEquals(PropertyType propertyType) {
+        return (root, query, cb) -> {
+            if (propertyType == null) {
+                return cb.conjunction();
+            }
+            return cb.equal(root.get("propertyType"), propertyType);
         };
     }
 }

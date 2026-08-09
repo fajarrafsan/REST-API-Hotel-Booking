@@ -208,18 +208,27 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 
 | Method | Path | Access |
 |---|---|---|
-| `POST` `PUT` `GET` `DELETE` | `/api/admin/hotels[/{id}]` | ADMIN (soft delete) |
+| `POST` `PUT` `GET` `DELETE` | `/api/admin/hotels[/{id}]` (+ list `?propertyType=`) | ADMIN (soft delete) |
 | `POST` `GET` `PATCH` `DELETE` | `/api/admin/hotels/{hotelId}/images[/{imageId}]` + `/…/primary` | ADMIN |
 | `POST` `DELETE` `GET` | `/api/admin/hotels/{hotelId}/facilities[/{facilityId}]` | ADMIN |
 | `GET` `POST` `PATCH` `DELETE` | `/api/admin/facilities[/{id}]` | ADMIN |
-| `GET` | `/api/hotels?keyword=&city=&status=&page=&size=` | **public** (forces `ACTIVE`) |
+| `GET` | `/api/hotels?keyword=&city=&propertyType=&page=&size=` | **public** (forces `ACTIVE`; `propertyType` = `HOTEL`/`VILLA`/`APARTMENT`) |
+| `GET` | `/api/hotels/{id}` | **public** (`ACTIVE` only; others → 404) |
+| `GET` | `/api/hotels/{hotelId}/facilities` | **public** (hotel `ACTIVE`; facility list ACTIVE-only) |
+| `GET` | `/api/facilities` | **public** (facility catalog, ACTIVE-only) |
+| `GET` | `/api/wishlists` | JWT (current user's wishlist) |
+| `POST` | `/api/wishlists/{hotelId}` | JWT (add; hotel must be `ACTIVE`; idempotent) |
+| `DELETE` | `/api/wishlists/{hotelId}` | JWT |
+| `GET` | `/api/wishlists/{hotelId}/status` | JWT (`{hotelId, wishlisted}`) |
 | `GET` | `/api/internal/hotels/{id}` | internal (Redis-cached `HotelSummaryResponse`) |
 
 **Notable internals**
 - `HotelSpecification` keyword search: `LOWER(name) LIKE %kw% OR city OR address` + city/status filters.
+- Wishlist stored in `hotel_wishlists` (`user_id` + `hotel_id` unique); list hides non-`ACTIVE` hotels.
 - Redis cache (`hotel:id:` 10m, `hotel:search:` 5m) evicted via `TransactionSynchronization.afterCommit`.
 - Cloudinary upload + SHA-256 **file-hash dedup** + local `/uploads/**` fallback, max 5 MB × 10 images.
-- Enums: `HotelStatus (ACTIVE, INACTIVE, UNDER_MAINTENANCE, DELETED)` · `FacilityCategory (GENERAL, INTERNET, FOOD, FITNESS, WELLNESS, RECREATION, BUSINESS, TRANSPORTATION, ACCESSIBILITY, FAMILY, SECURITY, DINING)`.
+- Enums: `HotelStatus (ACTIVE, INACTIVE, UNDER_MAINTENANCE, DELETED)` · `PropertyType (HOTEL, VILLA, APARTMENT)` · `FacilityCategory (GENERAL, INTERNET, FOOD, FITNESS, WELLNESS, RECREATION, BUSINESS, TRANSPORTATION, ACCESSIBILITY, FAMILY, SECURITY, DINING)`.
+- `propertyType` on `hotels` (default `HOTEL`); admin create/update + public/admin list filter via `?propertyType=`.
 
 ### 🛏️ room-service — Catalog, Pricing & Inventory Engine
 **Endpoints (admin `/api/admin`, public `GET /api/rooms*`, internal `/api/internal`)** — rooms, units (incl. `bulk`), prices, policies, images, compositions, availabilities (incl. `bulk`), amenities.

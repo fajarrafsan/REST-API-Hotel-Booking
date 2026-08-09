@@ -3,6 +3,7 @@ package com.hotel_service.hotel.dto.request;
 import java.time.LocalTime;
 
 import com.hotel_service.hotel.models.HotelStatus;
+import com.hotel_service.hotel.models.PropertyType;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
@@ -72,6 +73,8 @@ public class UpdateHotelRequest {
 
     @Size(max = 255)
     private String thumbnailUrl;
+
+    private PropertyType propertyType;
 
     @NotNull(message = "Hotel status is required")
     private HotelStatus status;

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import com.hotel_service.hotel.models.Hotel;
 import com.hotel_service.hotel.models.HotelStatus;
+import com.hotel_service.hotel.models.PropertyType;
 import com.hotel_service.hotel.repository.HotelRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,7 @@ public class HotelSeeder implements CommandLineRunner {
                 .checkInTime(LocalTime.of(15, 0))
                 .checkOutTime(LocalTime.of(12, 0))
                 .thumbnailUrl("https://images.unsplash.com/photo-1566073771259-6a8506099945")
+                .propertyType(PropertyType.HOTEL)
                 .status(HotelStatus.ACTIVE)
                 .build(),
 
@@ -68,6 +70,7 @@ public class HotelSeeder implements CommandLineRunner {
                 .checkInTime(LocalTime.of(15, 0))
                 .checkOutTime(LocalTime.of(12, 0))
                 .thumbnailUrl("https://images.unsplash.com/photo-1582719508461-905c673771fd")
+                .propertyType(PropertyType.HOTEL)
                 .status(HotelStatus.ACTIVE)
                 .build(),
 
@@ -89,6 +92,7 @@ public class HotelSeeder implements CommandLineRunner {
                 .checkInTime(LocalTime.of(15, 0))
                 .checkOutTime(LocalTime.of(12, 0))
                 .thumbnailUrl("https://images.unsplash.com/photo-1542314831-068cd1dbfeeb")
+                .propertyType(PropertyType.HOTEL)
                 .status(HotelStatus.ACTIVE)
                 .build(),
 
@@ -110,6 +114,7 @@ public class HotelSeeder implements CommandLineRunner {
                 .checkInTime(LocalTime.of(15, 0))
                 .checkOutTime(LocalTime.of(12, 0))
                 .thumbnailUrl("https://images.unsplash.com/photo-1571896349842-33c89424de2d")
+                .propertyType(PropertyType.HOTEL)
                 .status(HotelStatus.ACTIVE)
                 .build(),
 
@@ -131,6 +136,7 @@ public class HotelSeeder implements CommandLineRunner {
                 .checkInTime(LocalTime.of(15, 0))
                 .checkOutTime(LocalTime.of(12, 0))
                 .thumbnailUrl("https://images.unsplash.com/photo-1520250497591-112f2f40a3f4")
+                .propertyType(PropertyType.APARTMENT)
                 .status(HotelStatus.ACTIVE)
                 .build(),
 
@@ -152,6 +158,7 @@ public class HotelSeeder implements CommandLineRunner {
                 .checkInTime(LocalTime.of(14, 0))
                 .checkOutTime(LocalTime.of(12, 0))
                 .thumbnailUrl("https://images.unsplash.com/photo-1571003123894-1f0594d2b5d9")
+                .propertyType(PropertyType.VILLA)
                 .status(HotelStatus.ACTIVE)
                 .build(),
 
@@ -173,6 +180,7 @@ public class HotelSeeder implements CommandLineRunner {
                 .checkInTime(LocalTime.of(14, 0))
                 .checkOutTime(LocalTime.of(12, 0))
                 .thumbnailUrl("https://images.unsplash.com/photo-1561501900-3701fa6a0864")
+                .propertyType(PropertyType.VILLA)
                 .status(HotelStatus.ACTIVE)
                 .build(),
 
@@ -194,6 +202,7 @@ public class HotelSeeder implements CommandLineRunner {
                 .checkInTime(LocalTime.of(14, 0))
                 .checkOutTime(LocalTime.of(12, 0))
                 .thumbnailUrl("https://images.unsplash.com/photo-1590490360182-c33d57733427")
+                .propertyType(PropertyType.APARTMENT)
                 .status(HotelStatus.ACTIVE)
                 .build(),
 
@@ -215,6 +224,7 @@ public class HotelSeeder implements CommandLineRunner {
                 .checkInTime(LocalTime.of(15, 0))
                 .checkOutTime(LocalTime.of(12, 0))
                 .thumbnailUrl("https://images.unsplash.com/photo-1551882547-ff40c63fe5fa")
+                .propertyType(PropertyType.HOTEL)
                 .status(HotelStatus.ACTIVE)
                 .build(),
 
@@ -236,6 +246,7 @@ public class HotelSeeder implements CommandLineRunner {
                 .checkInTime(LocalTime.of(14, 0))
                 .checkOutTime(LocalTime.of(12, 0))
                 .thumbnailUrl("https://images.unsplash.com/photo-1596394516093501ba68a0ba6")
+                .propertyType(PropertyType.VILLA)
                 .status(HotelStatus.ACTIVE)
                 .build()
         );

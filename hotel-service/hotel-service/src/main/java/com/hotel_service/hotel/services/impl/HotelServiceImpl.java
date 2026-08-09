@@ -21,6 +21,7 @@ import com.hotel_service.hotel.dto.response.HotelResponse;
 import com.hotel_service.hotel.mapper.HotelMapper;
 import com.hotel_service.hotel.models.Hotel;
 import com.hotel_service.hotel.models.HotelStatus;
+import com.hotel_service.hotel.models.PropertyType;
 import com.hotel_service.hotel.repository.HotelRepository;
 import com.hotel_service.hotel.repository.HotelSpecification;
 import com.hotel_service.hotel.services.inter.HotelService;
@@ -122,40 +123,55 @@ public class HotelServiceImpl implements HotelService {
         }
 
         @Override
+        public HotelResponse getActiveHotelById(Long id) {
+                HotelResponse hotel = getHotelById(id);
+                if (hotel.getStatus() != HotelStatus.ACTIVE) {
+                        log.warn("[HotelService] Public detail denied for hotel ID {} (status={})",
+                                        id, hotel.getStatus());
+                        throw new ResourceNotFoundException("Hotel not found with id: " + id);
+                }
+                return hotel;
+        }
+
+        @Override
         public Page<HotelResponse> getAllHotels(
                         String keyword,
                         String city,
                         HotelStatus status,
+                        PropertyType propertyType,
                         @NonNull Pageable pageable) {
 
                 String statusStr = status == null ? null : status.name();
+                String propertyTypeStr = propertyType == null ? null : propertyType.name();
                 int page = pageable.getPageNumber();
                 int size = pageable.getPageSize();
                 String sort = pageable.getSort().toString();
 
-                log.info("[HotelService] Attempting to fetch paginated hotels with criteria -> keyword: '{}', city: '{}', status: '{}', page: {}, size: {}, sort: '{}'",
-                                keyword, city, statusStr, page, size, sort);
+                log.info("[HotelService] Attempting to fetch paginated hotels with criteria -> keyword: '{}', city: '{}', status: '{}', propertyType: '{}', page: {}, size: {}, sort: '{}'",
+                                keyword, city, statusStr, propertyTypeStr, page, size, sort);
 
                 Optional<Page<HotelResponse>> cached = hotelRedisService.getHotelSearch(
-                                keyword, city, statusStr, page, size, sort);
+                                keyword, city, statusStr, propertyTypeStr, page, size, sort);
 
                 if (cached.isPresent()) {
-                        log.info("[HotelService] Search cache HIT for criteria -> keyword: '{}', city: '{}', status: '{}', page: {}",
-                                        keyword, city, statusStr, page);
+                        log.info("[HotelService] Search cache HIT for criteria -> keyword: '{}', city: '{}', status: '{}', propertyType: '{}', page: {}",
+                                        keyword, city, statusStr, propertyTypeStr, page);
                         return cached.get();
                 }
 
-                log.info("[HotelService] Search cache MISS for criteria -> keyword: '{}', city: '{}', status: '{}', page: {}. Querying database...",
-                                keyword, city, statusStr, page);
+                log.info("[HotelService] Search cache MISS for criteria -> keyword: '{}', city: '{}', status: '{}', propertyType: '{}', page: {}. Querying database...",
+                                keyword, city, statusStr, propertyTypeStr, page);
 
                 Specification<Hotel> spec = HotelSpecification.keywordContains(keyword)
                                 .and(HotelSpecification.cityEquals(city))
-                                .and(HotelSpecification.statusEquals(status));
+                                .and(HotelSpecification.statusEquals(status))
+                                .and(HotelSpecification.propertyTypeEquals(propertyType));
 
                 Page<HotelResponse> result = hotelRepository.findAll(spec, pageable)
                                 .map(hotelMapper::toResponse);
 
-                hotelRedisService.cacheHotelSearch(keyword, city, statusStr, page, size, sort, result);
+                hotelRedisService.cacheHotelSearch(
+                                keyword, city, statusStr, propertyTypeStr, page, size, sort, result);
                 log.info("[HotelService] Successfully fetched search results from database (Total elements: {}) and saved to cache.",
                                 result.getTotalElements());
 

@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 import com.hotel_service.hotel.models.HotelStatus;
+import com.hotel_service.hotel.models.PropertyType;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -36,6 +37,7 @@ public class HotelResponse {
     private LocalTime checkInTime;
     private LocalTime checkOutTime;
     private String thumbnailUrl;
+    private PropertyType propertyType;
     private HotelStatus status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

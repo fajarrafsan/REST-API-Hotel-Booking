@@ -69,6 +69,8 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/api/hotels/**")
                                                 .permitAll()
+                                                .requestMatchers(HttpMethod.GET, "/api/facilities", "/api/facilities/**")
+                                                .permitAll()
                                                 // Guarded by InternalTokenFilter instead of a JWT, so
                                                 // callers without an end-user context can still resolve
                                                 // hotel details.

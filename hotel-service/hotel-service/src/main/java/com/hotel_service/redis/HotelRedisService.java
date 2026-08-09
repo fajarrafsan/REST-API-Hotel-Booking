@@ -63,11 +63,11 @@ public class HotelRedisService {
     // ==========================================
 
     public void cacheHotelSearch(
-            String keyword, String city, String status,
+            String keyword, String city, String status, String propertyType,
             int page, int size, String sort,
             Page<HotelResponse> result) {
 
-        String key = RedisKeyPrefix.hotelSearchKey(keyword, city, status, page, size, sort);
+        String key = RedisKeyPrefix.hotelSearchKey(keyword, city, status, propertyType, page, size, sort);
 
         CachedPage<HotelResponse> cachedPage = CachedPage.<HotelResponse>builder()
                 .content(result.getContent())
@@ -81,10 +81,10 @@ public class HotelRedisService {
     }
 
     public Optional<Page<HotelResponse>> getHotelSearch(
-            String keyword, String city, String status,
+            String keyword, String city, String status, String propertyType,
             int page, int size, String sort) {
 
-        String key = RedisKeyPrefix.hotelSearchKey(keyword, city, status, page, size, sort);
+        String key = RedisKeyPrefix.hotelSearchKey(keyword, city, status, propertyType, page, size, sort);
 
         return getFromCache(key, new TypeReference<CachedPage<HotelResponse>>() {})
                 .map(cachedPage -> {

@@ -74,6 +74,15 @@ public class FacilityServiceImpl implements FacilityService {
     }
 
     @Override
+    public List<FacilityResponse> getAllActive() {
+        List<FacilityResponse> active = getAll().stream()
+                .filter(facility -> facility.getStatus() == FacilityStatus.ACTIVE)
+                .toList();
+        log.info("[FacilityService] Returning {} ACTIVE facilities for public catalog", active.size());
+        return active;
+    }
+
+    @Override
     public FacilityResponse getById(Long id) {
         log.info("[FacilityService] Fetching facility with ID: {}", id);
 
