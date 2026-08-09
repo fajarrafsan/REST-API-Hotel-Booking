@@ -6,7 +6,6 @@ import java.util.List;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.roomly.notification.client.AuthInternalClient;
 import com.roomly.notification.client.dto.InternalUserResponse;
@@ -34,8 +33,12 @@ public class NotificationRetryScheduler {
     private final EmailService emailService;
     private final AuthInternalClient authInternalClient;
 
+    /**
+     * No class/method-level read-only transaction here: {@link EmailService#deliver}
+     * must open its own writable transaction to update notifications and insert
+     * delivery logs. A read-only outer TX would join via REQUIRED and fail inserts.
+     */
     @Scheduled(fixedDelayString = "${notification.retry.delay-seconds:60}000")
-    @Transactional(readOnly = true)
     public void retryFailedEmails() {
         int maxAttempts = properties.getRetry().getMaxAttempts();
         LocalDateTime cutoff = LocalDateTime.now().minusSeconds(properties.getRetry().getDelaySeconds());

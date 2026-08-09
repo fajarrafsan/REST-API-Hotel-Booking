@@ -22,4 +22,10 @@ public class RefundPaymentRequest {
 
     @Size(max = 500)
     private String reason;
+
+    /**
+     * ADMIN-only override to refund while booking is still active.
+     * Requires a non-blank {@link #reason}. Ignored on internal refund calls.
+     */
+    private Boolean force;
 }

@@ -125,6 +125,40 @@ public class PaymentBookingSupport {
         }
     }
 
+    /**
+     * Staff public refunds require a terminal booking ({@code CANCELLED}/{@code EXPIRED}).
+     * ADMIN may override with {@code force=true} and a non-blank reason.
+     */
+    public void assertStaffRefundAllowed(
+            BookingSnapshotResponse booking,
+            Boolean force,
+            String reason,
+            String role
+    ) {
+        String bookingStatus = normalize(booking.getStatus());
+        if ("CANCELLED".equals(bookingStatus) || "EXPIRED".equals(bookingStatus)) {
+            return;
+        }
+
+        boolean forceRefund = Boolean.TRUE.equals(force);
+        if (!forceRefund) {
+            throw new BadRequestException(
+                    "Booking must be CANCELLED or EXPIRED before refund. "
+                            + "Use force=true with reason (ADMIN only) to override.");
+        }
+
+        if (!"ADMIN".equalsIgnoreCase(role)) {
+            throw new AccessDeniedException("Only ADMIN can force-refund an active booking");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new BadRequestException("reason is required when force=true");
+        }
+
+        log.warn(
+                "[PaymentService] ADMIN force-refund on active booking {} (status={}): {}",
+                booking.getId(), booking.getStatus(), reason.trim());
+    }
+
     private String normalize(String value) {
         return value == null ? "" : value.trim().toUpperCase();
     }

@@ -66,6 +66,7 @@ services:
       - "8080:8080"
     environment:
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: ${EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE}
+      APP_CORS_ALLOWED_ORIGIN: ${APP_CORS_ALLOWED_ORIGIN}
     depends_on:
       discovery-service:
         condition: service_healthy

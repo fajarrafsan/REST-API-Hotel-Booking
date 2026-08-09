@@ -281,15 +281,16 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 | `GET` | `/api/payments/{id}` · `/booking/{bookingId}` | JWT (owner) | |
 | `POST` | `/api/payments/webhook` | public | **HMAC SHA-512 verified**; `PROCESSED` / `INVALID_SIGNATURE` / `IGNORED` / `ERROR` ack |
 | `POST` | `/api/payments/{id}/cancel` | JWT | Cancels Midtrans tx (PAID must use refund) |
-| `POST` | `/api/payments/{id}/refund` | staff | Midtrans refund |
+| `POST` | `/api/payments/{id}/refund` | staff | Midtrans refund; booking must be `CANCELLED`/`EXPIRED` unless ADMIN `{force:true, reason}` |
 | `GET` | `/api/admin/payments?status=` | ADMIN | Search |
 | `POST` | `/api/admin/payments/{id}/expire` | ADMIN | Manual expire |
 | `GET` | `/api/internal/payments/{id}` · `/by-booking/{bookingId}` | internal | Lookups |
-| `POST` | `/api/internal/payments/{id}/cancel` · `/refund` | internal | Money actions for booking-service |
+| `POST` | `/api/internal/payments/{id}/cancel` · `/refund` | internal | Money actions for booking-service (no booking-status guard) |
 
 **Notable internals**
 - `PaymentStatus (UNPAID, PENDING, PAID, FAILED, EXPIRED, REFUNDED, CANCELLED)`; terminal statuses ignore webhook retries (`findByIdForUpdate` row lock).
 - Status mapping: `settlement/capture→PAID`, `expire→EXPIRED`, `cancel/deny→CANCELLED`, `refund/partial_refund→REFUNDED`.
+- Staff refund guard: active bookings are rejected; booking-cancel internal refund skips the guard (sync then sets `CANCELLED`).
 - Webhook idempotency + **event suppression** when the booking is already cancelled (checks booking-service).
 - Full `payment_events` audit trail (`from_status → to_status`, raw payload).
 - `BookingPaymentSyncService` pushes status back to booking-service; `hydrateRequestFromBooking` **rejects any amount/currency/user mismatch** — booking-service is the money source of truth.

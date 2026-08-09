@@ -13,6 +13,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.common.messaging.EventType;
@@ -51,12 +52,16 @@ public class EmailService {
      * notification row instead.
      */
     @Async
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void sendAsync(Long notificationId, String toEmail, String subject, String htmlBody) {
         deliver(notificationId, toEmail, subject, htmlBody);
     }
 
-    @Transactional
+    /**
+     * Always use a fresh writable transaction so callers with a read-only TX
+     * (e.g. schedulers) cannot poison delivery-log inserts.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void deliver(Long notificationId, String toEmail, String subject, String htmlBody) {
         if (!properties.getEmail().isEnabled()) {
             log.info("[EmailService] Email delivery disabled, skipping notification {}", notificationId);

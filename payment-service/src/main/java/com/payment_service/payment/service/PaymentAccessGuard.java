@@ -32,11 +32,11 @@ public class PaymentAccessGuard {
         return principal;
     }
 
-    public void requireStaffActor(String action) {
+    public UserPrincipal requireStaffActor(String action) {
         UserPrincipal principal = requireAuthenticatedPrincipal();
         String role = principal.getRole();
         if ("ADMIN".equalsIgnoreCase(role) || "RECEPTIONIST".equalsIgnoreCase(role)) {
-            return;
+            return principal;
         }
         throw new AccessDeniedException("Only staff can " + action);
     }

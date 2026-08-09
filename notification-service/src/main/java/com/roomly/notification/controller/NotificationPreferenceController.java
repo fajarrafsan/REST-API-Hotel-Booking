@@ -25,29 +25,30 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class NotificationPreferenceController {
 
-    private final PreferenceService preferenceService;
+        private final PreferenceService preferenceService;
 
-    @GetMapping
-    public ResponseEntity<List<NotificationPreferenceResponse>> getPreferences(
-            @AuthenticationPrincipal UserPrincipal principal) {
-        log.info("[NotificationPreferenceController] REST request to fetch preferences for user: {}",
-                principal.getUserId());
-        List<NotificationPreferenceResponse> response = preferenceService.getPreferences(principal.getUserId());
-        log.info("[NotificationPreferenceController] Successfully retrieved {} preferences for user: {}",
-                response.size(), principal.getUserId());
-        return ResponseEntity.ok(response);
-    }
+        @GetMapping
+        public ResponseEntity<List<NotificationPreferenceResponse>> getPreferences(
+                        @AuthenticationPrincipal UserPrincipal principal) {
+                log.info("[NotificationPreferenceController] REST request to fetch preferences for user: {}",
+                                principal.getUserId());
+                List<NotificationPreferenceResponse> response = preferenceService.getPreferences(principal.getUserId());
+                log.info("[NotificationPreferenceController] Successfully retrieved {} preferences for user: {}",
+                                response.size(), principal.getUserId());
+                return ResponseEntity.ok(response);
+        }
 
-    @PatchMapping
-    public ResponseEntity<NotificationPreferenceResponse> update(
-            @AuthenticationPrincipal UserPrincipal principal,
-            @Valid @RequestBody UpdateNotificationPreferenceRequest request) {
-        log.info(
-                "[NotificationPreferenceController] REST request to update preference for user: {}, eventType: {}, inApp={}, email={}",
-                principal.getUserId(), request.getEventType(), request.getInAppEnabled(), request.getEmailEnabled());
-        NotificationPreferenceResponse response = preferenceService.update(principal.getUserId(), request);
-        log.info("[NotificationPreferenceController] Successfully updated preference for user: {}",
-                principal.getUserId());
-        return ResponseEntity.ok(response);
-    }
+        @PatchMapping
+        public ResponseEntity<NotificationPreferenceResponse> update(
+                        @AuthenticationPrincipal UserPrincipal principal,
+                        @Valid @RequestBody UpdateNotificationPreferenceRequest request) {
+                log.info(
+                                "[NotificationPreferenceController] REST request to update preference for user: {}, eventType: {}, inApp={}, email={}",
+                                principal.getUserId(), request.getEventType(), request.getInAppEnabled(),
+                                request.getEmailEnabled());
+                NotificationPreferenceResponse response = preferenceService.update(principal.getUserId(), request);
+                log.info("[NotificationPreferenceController] Successfully updated preference for user: {}",
+                                principal.getUserId());
+                return ResponseEntity.ok(response);
+        }
 }
