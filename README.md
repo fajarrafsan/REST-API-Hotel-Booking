@@ -245,6 +245,11 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 | `GET /api/internal/rooms/{roomId}/policies/refund` | Refund policy snapshot for booking-service |
 | `PUT /api/internal/rooms/units/{unitId}/status` | Publishes `ROOM_READY` on → `AVAILABLE` |
 
+**Dev seeders** (`app.seeder.enabled` / `APP_SEEDER_ENABLED`, default `false` locally; Docker Compose sets `true`)
+- Order: `RoomSeeder` → `RoomImageSeeder` → units / amenities / prices / policies (Orders 1–9). Idempotent: skip when the target table is non-empty.
+- **Hotel dependency:** rooms are keyed by names from `hotels` (same 10 names as hotel-service `HotelSeeder`). Compose `room-service` `depends_on: hotel-service` (healthy) so hotels exist first.
+- **Images:** `RoomImageSeeder` stores fixed Unsplash CDN URLs (1–2 per room by room-name tier). No local folder or Cloudinary required for seed.
+
 **Inventory engine (`RoomAvailabilityServiceImpl`)**
 - Model: `available = total − reserved − maintenance − (today: dirty/cleaning)`.
 - Status resolution: `CLOSED` → `SOLD_OUT`/`MAINTENANCE` → `LIMITED (≤2)` → `AVAILABLE`.
@@ -279,7 +284,9 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 
 **Schedulers**
 - `cancelExpiredBookings` (60 s) — releases inventory + `BOOKING_EXPIRED` for expired `PENDING` holds (15 min default).
+- `BookingNoShowScheduler` (cron `booking.noshow.cron`, default `0 15 0 * * *`) — `CONFIRMED` bookings with `checkOutDate < today` → `NO_SHOW`, release inventory, audit `NO_SHOW_CANCELLED` (no auto-refund), publish `BOOKING_NO_SHOW`.
 - `BookingReminderScheduler` — check-in reminder (daily 09:00, cron `0 0 9 * * *`), check-out reminder (07:00).
+- Check-in only allowed for `CONFIRMED`/`PENDING` while `checkInDate <= today < checkOutDate` (rejects `NO_SHOW` and late stays).
 
 ### 💳 payment-service — Midtrans Money Engine
 **Endpoints**
@@ -290,7 +297,7 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 | `GET` | `/api/payments/{id}` · `/booking/{bookingId}` | JWT (owner) | |
 | `POST` | `/api/payments/webhook` | public | **HMAC SHA-512 verified**; `PROCESSED` / `INVALID_SIGNATURE` / `IGNORED` / `ERROR` ack |
 | `POST` | `/api/payments/{id}/cancel` | JWT | Cancels Midtrans tx (PAID must use refund) |
-| `POST` | `/api/payments/{id}/refund` | staff | Midtrans refund; booking must be `CANCELLED`/`EXPIRED` unless ADMIN `{force:true, reason}` |
+| `POST` | `/api/payments/{id}/refund` | staff | Midtrans refund; booking must be `CANCELLED`/`EXPIRED`/`NO_SHOW` unless ADMIN `{force:true, reason}` |
 | `GET` | `/api/admin/payments?status=` | ADMIN | Search |
 | `POST` | `/api/admin/payments/{id}/expire` | ADMIN | Manual expire |
 | `GET` | `/api/internal/payments/{id}` · `/by-booking/{bookingId}` | internal | Lookups |
@@ -385,6 +392,7 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 | `BOOKING_CONFIRMED` | `booking.confirmed` | booking-service |
 | `BOOKING_CANCELLED` | `booking.cancelled` | booking-service |
 | `BOOKING_EXPIRED` | `booking.expired` | booking-service |
+| `BOOKING_NO_SHOW` | `booking.noshow` | booking-service (no-show scheduler) |
 | `PAYMENT_CREATED` | `payment.created` | payment-service |
 | `PAYMENT_SUCCESS` | `payment.success` | payment-service → **invoice-service** |
 | `PAYMENT_FAILED` | `payment.failed` | payment-service |
@@ -491,6 +499,7 @@ curl "http://localhost:8080/room-service/api/rooms?hotelId=1&minCapacity=2&maxPr
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Bootstrap admin | `admin@roomly.com` / `Admin@123` |
 | `APP_CORS_ALLOWED_ORIGIN` | Allowed frontend origin | `http://localhost:5173` |
 | `APP_COOKIE_SECURE` / `_SAME_SITE` | Cookie flags | `false` / `Lax` |
+| `APP_SEEDER_ENABLED` | room-service catalog seeders (rooms, Unsplash images, units, …) | `false` (Compose: `true`) |
 | `INVOICE_NUMBER_PREFIX` / `_PADDING` | Invoice number format | — |
 
 Copy `.env.example` → `.env` and fill in the secrets before `docker compose up`.

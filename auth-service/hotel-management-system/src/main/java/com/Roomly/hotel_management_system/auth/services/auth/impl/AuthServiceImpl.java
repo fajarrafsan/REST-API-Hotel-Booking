@@ -100,16 +100,7 @@ public class AuthServiceImpl implements AuthService {
             throw new InvalidCredentialsException("Account is deactivated");
         }
 
-        if (user.getRole() == Role.ADMIN) {
-            log.info("[AuthService] Admin login detected. Generating OTP for user: {}", user.getEmail());
-            String otp = adminOtpService.createOtp(user.getId());
-            emailService.sendAdminOtp(user.getEmail(), otp);
-
-            return authMapper.toOtpRequired(user, MessageConstants.ADMIN_OTP_SENT);
-        }
-
-        log.info("[AuthService] Successfully logged in standard user ID: {}", user.getId());
-        return generateLoginResult(user, MessageConstants.LOGIN_SUCCESS);
+        return completeLogin(user);
     }
 
     @Override
@@ -216,7 +207,26 @@ public class AuthServiceImpl implements AuthService {
     // ==========================================
 
     /**
-     * Membantu pembuatan Token Akses, Token Refresh, 
+     * Titik keputusan tunggal untuk SEMUA jalur login (password maupun Google):
+     * jika role user ADMIN, wajib kirim OTP dulu sebelum token diterbitkan;
+     * selain itu langsung terbitkan token. Dipakai oleh login() dan googleLogin()
+     * agar keduanya konsisten menegakkan aturan OTP admin yang sama.
+     */
+    private LoginResultDto completeLogin(User user) {
+        if (user.getRole() == Role.ADMIN) {
+            log.info("[AuthService] Admin login detected. Generating OTP for user: {}", user.getEmail());
+            String otp = adminOtpService.createOtp(user.getId());
+            emailService.sendAdminOtp(user.getEmail(), otp);
+
+            return authMapper.toOtpRequired(user, MessageConstants.ADMIN_OTP_SENT);
+        }
+
+        log.info("[AuthService] Successfully logged in standard user ID: {}", user.getId());
+        return generateLoginResult(user, MessageConstants.LOGIN_SUCCESS);
+    }
+
+    /**
+     * Membantu pembuatan Token Akses, Token Refresh,
      * penyimpanan token di Redis, serta pemetaan hasil Login.
      */
     private LoginResultDto generateLoginResult(User user, String message) {
@@ -355,7 +365,7 @@ public class AuthServiceImpl implements AuthService {
                 throw new InvalidCredentialsException("Account is deactivated");
             }
 
-            return generateLoginResult(user, MessageConstants.LOGIN_SUCCESS);
+            return completeLogin(user);
         } catch (InvalidCredentialsException ex) {
             throw ex;
         } catch (Exception ex) {

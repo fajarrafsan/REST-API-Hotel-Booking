@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.payment_service.config.MidtransProperties;
 import com.payment_service.exception.ExternalServiceException;
 import com.payment_service.payment.dto.CreatePaymentRequest;
+import com.payment_service.payment.dto.PaymentWebhookRequest;
 import com.payment_service.payment.dto.RefundPaymentRequest;
 import com.payment_service.payment.models.Payment;
 
@@ -73,6 +74,44 @@ public class MidtransPaymentGatewayClient implements PaymentGatewayClient {
             throw ex;
         } catch (Exception ex) {
             throw new ExternalServiceException("Failed to create Midtrans transaction: " + ex.getMessage());
+        }
+    }
+
+    @Override
+    public PaymentWebhookRequest checkStatus(Payment payment) {
+        try {
+            RestClient client = buildClient(properties.apiBaseUrl());
+
+            log.info("[Midtrans] Pulling transaction status for orderId={}", payment.getOrderId());
+
+            String responseBody = client.get()
+                    .uri("/v2/{orderId}/status", payment.getOrderId())
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                        String errorBody = new String(res.getBody().readAllBytes(), StandardCharsets.UTF_8);
+                        log.error("[Midtrans] Status check failed status={} body={}",
+                                res.getStatusCode().value(), errorBody);
+                        throw new ExternalServiceException(
+                                "Midtrans status check failed " + res.getStatusCode().value() + ": " + errorBody);
+                    })
+                    .body(String.class);
+
+            PaymentWebhookRequest result = objectMapper.readValue(responseBody, PaymentWebhookRequest.class);
+
+            // Midtrans answers "transaction not found" with HTTP 200 and an
+            // error status_code embedded in the body, not an HTTP error — so
+            // order_id being absent is the real signal something went wrong.
+            if (result.getOrderId() == null || result.getOrderId().isBlank()) {
+                log.warn("[Midtrans] Status check found no transaction for orderId={} (response: {})",
+                        payment.getOrderId(), responseBody);
+                throw new ExternalServiceException("Midtrans has no record of this transaction: " + responseBody);
+            }
+
+            return result;
+        } catch (ExternalServiceException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new ExternalServiceException("Failed to check Midtrans transaction status: " + ex.getMessage());
         }
     }
 

@@ -23,6 +23,13 @@ public interface BookingService {
 
     List<BookingResponse> getByUserId(Long userId);
 
+    /**
+     * System-wide booking list for the admin console, newest first, optionally
+     * narrowed to a single {@link com.booking_service.booking.model.BookingStatus}.
+     * Access is gated to ADMIN by the {@code /api/admin/**} security rule.
+     */
+    List<BookingResponse> getAll(String status);
+
     BookingResponse confirm(Long bookingId, ConfirmBookingRequest request);
 
     BookingResponse cancel(Long bookingId);
@@ -32,6 +39,9 @@ public interface BookingService {
     BookingResponse checkOut(Long bookingId);
 
     void cancelExpiredBookings();
+
+    /** Marks CONFIRMED bookings past check-out (never checked in) as NO_SHOW. */
+    void markNoShowBookings();
 
     void syncPaymentStatus(Long bookingId, SyncBookingPaymentRequest request);
 }

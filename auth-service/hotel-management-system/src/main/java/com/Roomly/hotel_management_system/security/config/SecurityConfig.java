@@ -86,6 +86,7 @@ public class SecurityConfig {
                                                                 "/api/auth/**",
                                                                 "/actuator/**",
                                                                 "/swagger-ui/**",
+                                                                "/v3/api-docs",
                                                                 "/v3/api-docs/**",
                                                                 "/swagger-ui.html",
                                                                 "/error")

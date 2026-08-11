@@ -14,6 +14,7 @@ import com.room_service.exception.ResourceNotFoundException;
 import com.room_service.redis.RoomRedisService;
 import com.room_service.room.dto.room_unit.BulkCreateRoomUnitRequest;
 import com.room_service.room.dto.room_unit.CreateRoomUnitRequest;
+import com.room_service.room.dto.room_unit.RoomInventorySummaryResponse;
 import com.room_service.room.dto.room_unit.RoomUnitResponse;
 import com.room_service.room.dto.room_unit.UpdateRoomUnitRequest;
 import com.room_service.room.mapper.RoomUnitMapper;
@@ -122,6 +123,35 @@ public class RoomUnitServiceImpl implements RoomUnitService {
                             roomId);
                     return responses;
                 });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RoomInventorySummaryResponse getInventorySummary() {
+        log.info("[RoomUnitService] Building system-wide room-unit inventory summary");
+
+        long totalUnits = roomUnitRepository.countByStatusNot(RoomUnitStatus.DELETED);
+        long availableUnits = roomUnitRepository.countByStatusIn(List.of(RoomUnitStatus.AVAILABLE));
+        long occupiedUnits = roomUnitRepository.countByStatusIn(List.of(RoomUnitStatus.OCCUPIED));
+        long reservedUnits = roomUnitRepository.countByStatusIn(List.of(RoomUnitStatus.RESERVED));
+        long outOfServiceUnits = roomUnitRepository.countByStatusIn(
+                List.of(RoomUnitStatus.MAINTENANCE, RoomUnitStatus.OUT_OF_ORDER));
+        long housekeepingUnits = roomUnitRepository.countByStatusIn(
+                List.of(RoomUnitStatus.DIRTY, RoomUnitStatus.CLEANING));
+        long roomTypesWithUnits = roomUnitRepository.countDistinctRoomsWithUnits(RoomUnitStatus.DELETED);
+
+        log.info("[RoomUnitService] Inventory summary: total={}, available={}, occupied={}, outOfService={}",
+                totalUnits, availableUnits, occupiedUnits, outOfServiceUnits);
+
+        return RoomInventorySummaryResponse.builder()
+                .totalUnits(totalUnits)
+                .availableUnits(availableUnits)
+                .occupiedUnits(occupiedUnits)
+                .reservedUnits(reservedUnits)
+                .outOfServiceUnits(outOfServiceUnits)
+                .housekeepingUnits(housekeepingUnits)
+                .roomTypesWithUnits(roomTypesWithUnits)
+                .build();
     }
 
     @Override

@@ -59,6 +59,14 @@ public class PaymentController {
                 return ResponseFactory.ok("Payment retrieved successfully", response);
         }
 
+        @PostMapping("/{paymentId}/sync-status")
+        public ResponseEntity<ApiResponse<PaymentResponse>> syncStatus(@PathVariable Long paymentId) {
+                log.info("[PaymentController] Request to sync payment status from gateway for paymentId: {}", paymentId);
+                PaymentResponse response = paymentService.syncStatusFromGateway(paymentId);
+                log.info("[PaymentController] Synced status for paymentId: {} -> {}", paymentId, response.getStatus());
+                return ResponseFactory.ok("Payment status synced successfully", response);
+        }
+
         @PostMapping("/webhook")
         public ResponseEntity<WebhookAckResponse> webhook(@RequestBody PaymentWebhookRequest request) {
                 log.info("[PaymentController] Received Midtrans webhook callback. OrderId: {}, Status: {}",

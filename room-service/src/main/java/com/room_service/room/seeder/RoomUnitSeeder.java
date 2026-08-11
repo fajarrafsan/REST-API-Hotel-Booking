@@ -109,6 +109,7 @@ public class RoomUnitSeeder implements CommandLineRunner {
             case "Prawira Suite" -> prawiraSuiteUnits();
             case "Prambanan Suite" -> prambananSuiteUnits();
             case "Garden Villa" -> gardenVillaUnits();
+            case "Ocean Villa" -> oceanVillaUnits();
             case "Pool Villa" -> poolVillaUnits();
             case "Beach Villa" -> beachVillaUnits();
             case "Royal Villa" -> royalVillaUnits();
@@ -315,6 +316,14 @@ public class RoomUnitSeeder implements CommandLineRunner {
                 new UnitSeed("V03", 1, RoomUnitStatus.AVAILABLE, ""),
                 new UnitSeed("V04", 1, RoomUnitStatus.AVAILABLE, ""),
                 new UnitSeed("V05", 1, RoomUnitStatus.AVAILABLE, ""));
+    }
+
+    private static List<UnitSeed> oceanVillaUnits() {
+        return List.of(
+                new UnitSeed("OV01", 1, RoomUnitStatus.AVAILABLE, "Oceanfront villa"),
+                new UnitSeed("OV02", 1, RoomUnitStatus.AVAILABLE, ""),
+                new UnitSeed("OV03", 1, RoomUnitStatus.AVAILABLE, "Private deck"),
+                new UnitSeed("OV04", 1, RoomUnitStatus.AVAILABLE, ""));
     }
 
     private static List<UnitSeed> poolVillaUnits() {

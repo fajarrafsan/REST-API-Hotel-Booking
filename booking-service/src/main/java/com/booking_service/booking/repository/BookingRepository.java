@@ -27,6 +27,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByStatusOrderByCreatedAtDesc(BookingStatus status);
 
+    List<Booking> findAllByOrderByCreatedAtDesc();
+
     @Transactional
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints({
@@ -46,4 +48,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByCheckOutDateAndStatusIn(
             @Param("date") LocalDate date,
             @Param("statuses") List<BookingStatus> statuses);
+
+    @Query("SELECT b FROM Booking b WHERE b.status = :status AND b.checkOutDate < :today")
+    List<Booking> findNoShowCandidates(
+            @Param("status") BookingStatus status,
+            @Param("today") LocalDate today);
 }

@@ -126,7 +126,7 @@ public class PaymentBookingSupport {
     }
 
     /**
-     * Staff public refunds require a terminal booking ({@code CANCELLED}/{@code EXPIRED}).
+     * Staff public refunds require a terminal booking ({@code CANCELLED}/{@code EXPIRED}/{@code NO_SHOW}).
      * ADMIN may override with {@code force=true} and a non-blank reason.
      */
     public void assertStaffRefundAllowed(
@@ -136,14 +136,16 @@ public class PaymentBookingSupport {
             String role
     ) {
         String bookingStatus = normalize(booking.getStatus());
-        if ("CANCELLED".equals(bookingStatus) || "EXPIRED".equals(bookingStatus)) {
+        if ("CANCELLED".equals(bookingStatus)
+                || "EXPIRED".equals(bookingStatus)
+                || "NO_SHOW".equals(bookingStatus)) {
             return;
         }
 
         boolean forceRefund = Boolean.TRUE.equals(force);
         if (!forceRefund) {
             throw new BadRequestException(
-                    "Booking must be CANCELLED or EXPIRED before refund. "
+                    "Booking must be CANCELLED, EXPIRED, or NO_SHOW before refund. "
                             + "Use force=true with reason (ADMIN only) to override.");
         }
 

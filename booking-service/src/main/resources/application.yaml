@@ -50,6 +50,8 @@ booking:
   reminder:
     checkin-cron: ${BOOKING_REMINDER_CHECKIN_CRON:0 0 9 * * *}
     checkout-cron: ${BOOKING_REMINDER_CHECKOUT_CRON:0 0 7 * * *}
+  noshow:
+    cron: ${BOOKING_NOSHOW_CRON:0 15 0 * * *}
 
 eureka:
   instance:
@@ -57,4 +59,10 @@ eureka:
   client:
     service-url:
       defaultZone: ${EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE:http://localhost:8761/eureka}
-
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operationsSorter: method
+    tagsSorter: alpha

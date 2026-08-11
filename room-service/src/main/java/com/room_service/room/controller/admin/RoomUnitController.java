@@ -18,6 +18,7 @@ import com.room_service.common.ApiResponse;
 import com.room_service.common.ResponseFactory;
 import com.room_service.room.dto.room_unit.BulkCreateRoomUnitRequest;
 import com.room_service.room.dto.room_unit.CreateRoomUnitRequest;
+import com.room_service.room.dto.room_unit.RoomInventorySummaryResponse;
 import com.room_service.room.dto.room_unit.RoomUnitResponse;
 import com.room_service.room.dto.room_unit.UpdateRoomUnitRequest;
 import com.room_service.room.service.room_unit.RoomUnitService;
@@ -34,6 +35,22 @@ import lombok.extern.slf4j.Slf4j;
 public class RoomUnitController {
 
     private final RoomUnitService roomUnitService;
+
+    /**
+     * Real capacity numbers for the admin dashboard, counted from room_units.
+     * Declared before the {@code /{roomId}/…} mappings so "inventory-summary"
+     * is never parsed as a room ID.
+     */
+    @GetMapping("/inventory-summary")
+    public ResponseEntity<ApiResponse<RoomInventorySummaryResponse>> getInventorySummary() {
+        log.info("[RoomUnitController] REST request for system-wide room inventory summary");
+
+        RoomInventorySummaryResponse response = roomUnitService.getInventorySummary();
+
+        log.info("[RoomUnitController] Successfully built inventory summary. Total units: {}",
+                response.getTotalUnits());
+        return ResponseFactory.ok("Room inventory summary retrieved successfully", response);
+    }
 
     @PostMapping("/{roomId}/units")
     public ResponseEntity<ApiResponse<RoomUnitResponse>> createUnit(

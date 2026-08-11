@@ -1,6 +1,11 @@
 package com.booking_service.booking.service;
 
 import com.booking_service.booking.cancellation.dto.request.CreateBookingCancellationRequest;
+import com.booking_service.booking.cancellation.model.BookingCancellation;
+import com.booking_service.booking.cancellation.model.CancellationStatus;
+import com.booking_service.booking.cancellation.model.CancellationType;
+import com.booking_service.booking.cancellation.model.CancelledByRole;
+import com.booking_service.booking.cancellation.model.RefundStatus;
 import com.booking_service.booking.cancellation.policy.CancellationPolicySnapshot;
 import com.booking_service.booking.cancellation.repository.BookingCancellationRepository;
 import com.booking_service.booking.cancellation.service.BookingCancellationService;
@@ -273,6 +278,55 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<BookingResponse> getAll(String status) {
+        log.info("[BookingService] Fetching all bookings for admin. Status filter: {}", status);
+
+        List<Booking> bookings;
+        if (status == null || status.isBlank()) {
+            bookings = bookingRepository.findAllByOrderByCreatedAtDesc();
+        } else {
+            BookingStatus parsed;
+            try {
+                parsed = BookingStatus.valueOf(status.trim().toUpperCase());
+            } catch (IllegalArgumentException ex) {
+                log.warn("[BookingService] Rejected admin booking list request with invalid status: {}", status);
+                throw new BadRequestException("Invalid booking status: " + status);
+            }
+            bookings = bookingRepository.findByStatusOrderByCreatedAtDesc(parsed);
+        }
+
+        log.debug("[BookingService] Found {} bookings for admin list", bookings.size());
+        return toResponsesWithRooms(bookings);
+    }
+
+    /**
+     * Maps bookings to responses, resolving each distinct room once via room-service.
+     * A room lookup that fails is recorded as null rather than aborting the whole
+     * list — an admin console must still render bookings whose room was removed.
+     */
+    private List<BookingResponse> toResponsesWithRooms(List<Booking> bookings) {
+        Map<Long, RoomSummaryResponse> roomMap = new HashMap<>();
+
+        bookings.stream()
+                .map(Booking::getRoomId)
+                .distinct()
+                .forEach(id -> {
+                    try {
+                        roomMap.put(id, roomClient.getRoomById(id).getData());
+                    } catch (Exception e) {
+                        log.warn("[BookingService] Failed to retrieve room details for room ID {}: {}",
+                                id, e.getMessage());
+                        roomMap.put(id, null);
+                    }
+                });
+
+        return bookings.stream()
+                .map(b -> bookingMapper.toResponse(b, roomMap.get(b.getRoomId())))
+                .toList();
+    }
+
+    @Override
     @Transactional
     public BookingResponse confirm(Long bookingId, ConfirmBookingRequest request) {
         log.info("[BookingService] Confirming booking ID: {}", bookingId);
@@ -308,15 +362,22 @@ public class BookingServiceImpl implements BookingService {
                 request.getAssignedRoomUnitId());
         Booking booking = getBookingOrThrow(bookingId);
 
+        if (booking.getStatus() == BookingStatus.NO_SHOW) {
+            throw new BadRequestException("Booking was marked as no-show and cannot be checked in");
+        }
+
         if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.PENDING) {
             throw new BadRequestException("Booking cannot be checked in");
         }
 
         LocalDate today = LocalDate.now();
-        if (today.isBefore(booking.getCheckInDate())) {
-            log.warn("[BookingService] Reject Check-In ID: {}. Booking check-in date is {} but today is {}", 
-                    bookingId, booking.getCheckInDate(), today);
-            throw new BadRequestException("Too early to Check-In. Your check-in date is: " + booking.getCheckInDate());
+        if (today.isBefore(booking.getCheckInDate()) || !today.isBefore(booking.getCheckOutDate())) {
+            log.warn(
+                    "[BookingService] Reject Check-In ID: {}. Stay window is {} to {} but today is {}",
+                    bookingId, booking.getCheckInDate(), booking.getCheckOutDate(), today);
+            throw new BadRequestException(
+                    "Check-in is only allowed from " + booking.getCheckInDate()
+                            + " until the day before check-out (" + booking.getCheckOutDate() + ")");
         }
 
         if (today.isEqual(booking.getCheckInDate())) {
@@ -430,7 +491,8 @@ public class BookingServiceImpl implements BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
 
         boolean alreadyTerminal = booking.getStatus() == BookingStatus.CANCELLED
-                || booking.getStatus() == BookingStatus.EXPIRED;
+                || booking.getStatus() == BookingStatus.EXPIRED
+                || booking.getStatus() == BookingStatus.NO_SHOW;
 
         if (request.getBookingStatus() != null) {
             booking.setStatus(BookingStatus.valueOf(request.getBookingStatus()));
@@ -544,6 +606,81 @@ public class BookingServiceImpl implements BookingService {
                         booking.getId(), e.getMessage());
             }
         }
+    }
+
+    @Override
+    public void markNoShowBookings() {
+        LocalDate today = LocalDate.now();
+        List<Booking> candidates = bookingRepository.findNoShowCandidates(BookingStatus.CONFIRMED, today);
+        log.info("[Scheduler] Found {} no-show candidate(s) before {}", candidates.size(), today);
+
+        for (Booking booking : candidates) {
+            try {
+                self.markSingleNoShow(booking.getId());
+            } catch (Exception e) {
+                log.error(
+                        "[Scheduler] Failed to mark no-show for booking ID: {}. Will retry next run. Error: {}",
+                        booking.getId(), e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Marks a CONFIRMED booking past check-out as NO_SHOW, releases inventory,
+     * writes a non-refundable cancellation audit row, and publishes BOOKING_NO_SHOW.
+     */
+    @Transactional
+    public void markSingleNoShow(Long bookingId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
+
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            log.info("[Scheduler] Skip no-show booking {} — status is {}", bookingId, booking.getStatus());
+            return;
+        }
+        if (!booking.getCheckOutDate().isBefore(LocalDate.now())) {
+            log.info("[Scheduler] Skip no-show booking {} — check-out not yet past", bookingId);
+            return;
+        }
+        if (bookingCancellationRepository.existsByBooking_Id(bookingId)) {
+            log.info("[Scheduler] Skip no-show booking {} — cancellation already exists", bookingId);
+            return;
+        }
+
+        releaseAvailabilityOrFail(booking);
+
+        booking.setStatus(BookingStatus.NO_SHOW);
+        booking.setCancelledAt(LocalDateTime.now());
+        Booking saved = bookingRepository.saveAndFlush(booking);
+
+        BigDecimal fee = saved.getTotalAmount() != null ? saved.getTotalAmount() : BigDecimal.ZERO;
+        BookingCancellation cancellation = BookingCancellation.builder()
+                .booking(saved)
+                .cancelledByUserId(0L)
+                .cancelledByRole(CancelledByRole.SYSTEM)
+                .cancellationType(CancellationType.NO_SHOW_CANCELLED)
+                .cancellationReason("Automatic no-show: guest did not check in before check-out date")
+                .cancellationPolicySnapshot(saved.getCancellationPolicySnapshot())
+                .refundable(false)
+                .cancellationFeeAmount(fee)
+                .refundAmount(BigDecimal.ZERO)
+                .refundStatus(RefundStatus.NOT_REQUIRED)
+                .status(CancellationStatus.COMPLETED)
+                .cancelledAt(LocalDateTime.now())
+                .build();
+        bookingCancellationRepository.saveAndFlush(cancellation);
+
+        bookingEventPublisher.publish(EventType.BOOKING_NO_SHOW, saved);
+        log.info("[Scheduler] Booking {} marked NO_SHOW; inventory released.", saved.getBookingCode());
+    }
+
+    private void releaseAvailabilityOrFail(Booking booking) {
+        roomClient.releaseAvailability(booking.getRoomId(), ReleaseAvailabilityRequest.builder()
+                .checkInDate(booking.getCheckInDate())
+                .checkOutDate(booking.getCheckOutDate())
+                .quantity(1)
+                .bookingCode(booking.getBookingCode())
+                .build());
     }
 
     private RoomSummaryResponse fetchRoomSummaryQuietly(Long roomId) {

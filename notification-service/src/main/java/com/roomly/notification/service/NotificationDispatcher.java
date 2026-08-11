@@ -42,6 +42,7 @@ public class NotificationDispatcher {
             EventType.BOOKING_CONFIRMED,
             EventType.INVOICE_ISSUED,
             EventType.BOOKING_CANCELLED,
+            EventType.BOOKING_NO_SHOW,
             EventType.REFUND_SUCCESS,
             EventType.REFUND_FAILED);
 

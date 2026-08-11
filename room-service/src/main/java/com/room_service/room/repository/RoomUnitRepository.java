@@ -38,6 +38,18 @@ public interface RoomUnitRepository extends JpaRepository<RoomUnit, Long> {
 
         long countByRoom_IdAndStatusIn(Long roomId, Collection<RoomUnitStatus> statuses);
 
+        /**
+         * System-wide physical unit counts for the admin dashboard, so capacity and
+         * occupancy are read from the real unit inventory instead of being estimated
+         * on the client. DELETED units are never counted as capacity.
+         */
+        long countByStatusNot(RoomUnitStatus status);
+
+        long countByStatusIn(Collection<RoomUnitStatus> statuses);
+
+        @Query("SELECT COUNT(DISTINCT ru.room.id) FROM RoomUnit ru WHERE ru.status <> :excludedStatus")
+        long countDistinctRoomsWithUnits(@Param("excludedStatus") RoomUnitStatus excludedStatus);
+
         @Modifying
         @Query("UPDATE RoomUnit r SET r.status = :newStatus WHERE r.room.id = :roomId AND r.status <> :excludedStatus")
         void updateStatusByRoomId(

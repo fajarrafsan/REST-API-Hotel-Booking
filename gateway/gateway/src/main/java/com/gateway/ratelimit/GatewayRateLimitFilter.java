@@ -41,6 +41,10 @@ public class GatewayRateLimitFilter implements GlobalFilter, Ordered {
         }
 
         ServerHttpRequest request = exchange.getRequest();
+        String path = request.getURI().getPath();
+        if (isSwaggerOrApiDocs(path)) {
+            return chain.filter(exchange);
+        }
 
         // Cek apakah request punya JWT (Authorization header atau cookie)
         if (hasJwt(request)) {
@@ -83,6 +87,17 @@ public class GatewayRateLimitFilter implements GlobalFilter, Ordered {
         }
 
         return chain.filter(exchange);
+    }
+
+    private boolean isSwaggerOrApiDocs(String path) {
+        if (path == null) {
+            return false;
+        }
+        return path.startsWith("/swagger-ui")
+                || path.startsWith("/webjars")
+                || path.startsWith("/v3/api-docs")
+                || path.contains("/v3/api-docs")
+                || path.equals("/favicon.ico");
     }
 
     private boolean hasJwt(ServerHttpRequest request) {
