@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.payment_service.config.MidtransProperties;
 import com.payment_service.exception.ExternalServiceException;
+import com.payment_service.exception.GatewayTransactionNotFoundException;
 import com.payment_service.payment.dto.CreatePaymentRequest;
 import com.payment_service.payment.dto.PaymentWebhookRequest;
 import com.payment_service.payment.dto.RefundPaymentRequest;
@@ -98,17 +99,22 @@ public class MidtransPaymentGatewayClient implements PaymentGatewayClient {
 
             PaymentWebhookRequest result = objectMapper.readValue(responseBody, PaymentWebhookRequest.class);
 
-            // Midtrans answers "transaction not found" with HTTP 200 and an
-            // error status_code embedded in the body, not an HTTP error — so
-            // order_id being absent is the real signal something went wrong.
+            // Midtrans answers "transaction not found" with HTTP 200 and an error
+            // status_code embedded in the body, not an HTTP error — so a missing
+            // order_id is the signal, not the HTTP status.
             if (result.getOrderId() == null || result.getOrderId().isBlank()) {
-                log.warn("[Midtrans] Status check found no transaction for orderId={} (response: {})",
+                // Expected while the guest has a Snap token but has not picked a
+                // payment method yet: Midtrans only records a transaction at that
+                // point. Distinct from a gateway failure so the checkout screen can
+                // keep saying "waiting for payment" instead of "status check failed".
+                log.info("[Midtrans] No transaction recorded yet for orderId={} (response: {})",
                         payment.getOrderId(), responseBody);
-                throw new ExternalServiceException("Midtrans has no record of this transaction: " + responseBody);
+                throw new GatewayTransactionNotFoundException(
+                        "Midtrans has no record of this transaction yet: " + responseBody);
             }
 
             return result;
-        } catch (ExternalServiceException ex) {
+        } catch (ExternalServiceException | GatewayTransactionNotFoundException ex) {
             throw ex;
         } catch (Exception ex) {
             throw new ExternalServiceException("Failed to check Midtrans transaction status: " + ex.getMessage());

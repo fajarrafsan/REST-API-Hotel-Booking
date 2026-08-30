@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.common.security.jwt.UserPrincipal;
 import com.payment_service.client.dto.BookingSnapshotResponse;
 import com.payment_service.exception.BadRequestException;
+import com.payment_service.exception.GatewayTransactionNotFoundException;
 import com.payment_service.exception.WebhookProcessingException;
 import com.payment_service.payment.dto.CreatePaymentRequest;
 import com.payment_service.payment.dto.CreatePaymentResponse;
@@ -162,7 +163,17 @@ public class PaymentServiceImpl implements PaymentService {
 
         log.info("[PaymentService] Actively polling Midtrans for status of paymentId: {} (order: {})",
                 paymentId, payment.getOrderId());
-        PaymentWebhookRequest statusResult = gatewayClient.checkStatus(payment);
+        PaymentWebhookRequest statusResult;
+        try {
+            statusResult = gatewayClient.checkStatus(payment);
+        } catch (GatewayTransactionNotFoundException ex) {
+            // The guest has the payment page open but has not chosen a method yet.
+            // Reporting the current (still pending) payment keeps the checkout
+            // screen honest; answering 502 made every unpaid booking look broken.
+            log.info("[PaymentService] Gateway has no transaction yet for paymentId {}; leaving it {}",
+                    paymentId, payment.getStatus());
+            return paymentMapper.toResponse(payment);
+        }
         return handleWebhook(statusResult);
     }
 
