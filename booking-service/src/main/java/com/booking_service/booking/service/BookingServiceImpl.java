@@ -18,6 +18,7 @@ import com.booking_service.booking.model.BookingStatus;
 import com.booking_service.booking.model.PaymentStatus;
 import com.booking_service.booking.repository.BookingRepository;
 import com.booking_service.client.RoomClient;
+import com.booking_service.client.PaymentInternalClient;
 import com.booking_service.client.dto.*;
 import com.booking_service.exception.BadRequestException;
 import com.booking_service.exception.ResourceNotFoundException;
@@ -25,6 +26,7 @@ import com.common.messaging.EventType;
 import com.common.security.jwt.UserPrincipal;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +56,7 @@ public class BookingServiceImpl implements BookingService {
     private final BookingRepository bookingRepository;
     private final BookingMapper bookingMapper;
     private final RoomClient roomClient;
+    private final PaymentInternalClient paymentInternalClient;
     private final com.booking_service.client.HotelClient hotelClient;
     private final com.booking_service.event.BookingEventPublisher bookingEventPublisher;
     private final ObjectMapper objectMapper;
@@ -331,6 +334,7 @@ public class BookingServiceImpl implements BookingService {
     public BookingResponse confirm(Long bookingId, ConfirmBookingRequest request) {
         log.info("[BookingService] Confirming booking ID: {}", bookingId);
         Booking booking = getBookingOrThrow(bookingId);
+        validateBookingOwnership(booking);
 
         if (booking.getStatus() == BookingStatus.CANCELLED || booking.getStatus() == BookingStatus.CHECKED_OUT) {
             throw new BadRequestException("Booking cannot be confirmed in current status");
@@ -361,6 +365,7 @@ public class BookingServiceImpl implements BookingService {
         log.info("[BookingService] Checking in booking ID: {} to room unit ID: {}", bookingId,
                 request.getAssignedRoomUnitId());
         Booking booking = getBookingOrThrow(bookingId);
+        validateBookingOwnership(booking);
 
         if (booking.getStatus() == BookingStatus.NO_SHOW) {
             throw new BadRequestException("Booking was marked as no-show and cannot be checked in");
@@ -422,6 +427,7 @@ public class BookingServiceImpl implements BookingService {
     public BookingResponse checkOut(Long bookingId) {
         log.info("[BookingService] Checking out booking ID: {}", bookingId);
         Booking booking = getBookingOrThrow(bookingId);
+        validateBookingOwnership(booking);
 
         if (booking.getStatus() != BookingStatus.CHECKED_IN) {
             throw new BadRequestException("Booking cannot be checked out");
@@ -468,7 +474,21 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Transactional
-    public void cancelSingleExpiredBooking(Booking booking) {
+    public void cancelSingleExpiredBooking(Booking expiredCandidate) {
+        cancelPendingPaymentBeforeExpiry(expiredCandidate);
+
+        Booking booking = bookingRepository.findByIdForUpdate(expiredCandidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Booking not found with id: " + expiredCandidate.getId()));
+
+        if ((booking.getStatus() != BookingStatus.PENDING
+                && booking.getStatus() != BookingStatus.WAITING_PAYMENT)
+                || booking.getHoldExpiresAt() == null
+                || booking.getHoldExpiresAt().isAfter(LocalDateTime.now())) {
+            log.info("[Scheduler] Booking {} is no longer eligible for expiry", booking.getBookingCode());
+            return;
+        }
+
         roomClient.releaseAvailability(booking.getRoomId(), ReleaseAvailabilityRequest.builder()
                 .checkInDate(booking.getCheckInDate())
                 .checkOutDate(booking.getCheckOutDate())
@@ -493,6 +513,21 @@ public class BookingServiceImpl implements BookingService {
         boolean alreadyTerminal = booking.getStatus() == BookingStatus.CANCELLED
                 || booking.getStatus() == BookingStatus.EXPIRED
                 || booking.getStatus() == BookingStatus.NO_SHOW;
+
+        if (alreadyTerminal) {
+            syncTerminalBookingPaymentOnly(booking, request);
+            return;
+        }
+
+        // A guest who is in the room, or has already left, cannot be un-booked by
+        // a payment event: cancelling or expiring an abandoned online payment for
+        // a stay that was settled at the desk used to rewrite CHECKED_OUT into
+        // CANCELLED and release the inventory for nights already slept.
+        if (booking.getStatus() == BookingStatus.CHECKED_IN
+                || booking.getStatus() == BookingStatus.CHECKED_OUT) {
+            syncStayPaymentOnly(booking, request);
+            return;
+        }
 
         if (request.getBookingStatus() != null) {
             booking.setStatus(BookingStatus.valueOf(request.getBookingStatus()));
@@ -592,10 +627,10 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Scheduled(fixedRate = 60000)
     public void cancelExpiredBookings() {
-        log.info("[Scheduler] Starting check for expired PENDING bookings...");
+        log.info("[Scheduler] Starting check for expired PENDING/WAITING_PAYMENT bookings...");
 
         List<Booking> expiredBookings = bookingRepository.findExpiredBookings(
-                BookingStatus.PENDING, LocalDateTime.now());
+                List.of(BookingStatus.PENDING, BookingStatus.WAITING_PAYMENT), LocalDateTime.now());
 
         for (Booking booking : expiredBookings) {
             try {
@@ -775,22 +810,113 @@ public class BookingServiceImpl implements BookingService {
         }
 
         Object principalObj = authentication.getPrincipal();
-        if (principalObj instanceof UserPrincipal principal) {
-            String role = principal.getRole();
-            Long currentUserId = principal.getUserId();
-
-            // Jika CUSTOMER, ia hanya boleh mengakses booking miliknya sendiri
-            if ("CUSTOMER".equalsIgnoreCase(role)) {
-                if (!booking.getUserId().equals(currentUserId)) {
-                    log.warn("[BookingService] Security Alert: User ID {} (CUSTOMER) attempted unauthorized access to Booking ID {} owned by User ID {}",
-                            currentUserId, booking.getId(), booking.getUserId());
-                    throw new AccessDeniedException("You are not authorized to access this booking");
-                }
-            }
-        } else {
+        if (!(principalObj instanceof UserPrincipal principal)) {
             log.warn("[BookingService] Authentication principal is not UserPrincipal: {}", principalObj);
             throw new AccessDeniedException("Invalid authentication details");
         }
+
+        String role = principal.getRole() == null ? "" : principal.getRole().trim().toUpperCase();
+        boolean allowed = switch (role) {
+            case "ADMIN" -> true;
+            case "RECEPTIONIST" -> principal.getHotelId() != null
+                    && principal.getHotelId().equals(booking.getHotelId());
+            case "CUSTOMER" -> principal.getUserId() != null
+                    && principal.getUserId().equals(booking.getUserId());
+            default -> false;
+        };
+
+        if (!allowed) {
+            log.warn(
+                    "[BookingService] Denied userId={} role={} hotelId={} access to bookingId={} ownerId={} hotelId={}",
+                    principal.getUserId(), role, principal.getHotelId(), booking.getId(), booking.getUserId(),
+                    booking.getHotelId());
+            throw new AccessDeniedException("You are not authorized to access this booking");
+        }
+    }
+
+    private void cancelPendingPaymentBeforeExpiry(Booking booking) {
+        InternalPaymentResponse payment;
+        try {
+            payment = paymentInternalClient.getByBookingId(booking.getId());
+        } catch (FeignException.NotFound | ResourceNotFoundException ex) {
+            log.debug("[Scheduler] No payment found for expiring booking {}: {}",
+                    booking.getId(), ex.getMessage());
+            return;
+        } catch (Exception ex) {
+            throw new BadRequestException("Unable to verify payment before booking expiry");
+        }
+
+        if (payment == null || payment.getId() == null || payment.getStatus() == null) {
+            return;
+        }
+
+        String paymentStatus = payment.getStatus().trim().toUpperCase();
+        if ("PAID".equals(paymentStatus) || "REFUNDED".equals(paymentStatus)) {
+            throw new BadRequestException("A settled payment prevents booking expiry");
+        }
+        if ("PENDING".equals(paymentStatus) || "FAILED".equals(paymentStatus)) {
+            try {
+                paymentInternalClient.cancel(payment.getId());
+            } catch (Exception ex) {
+                throw new BadRequestException("Failed to cancel pending payment before booking expiry");
+            }
+        }
+    }
+
+    /**
+     * Payment bookkeeping for a stay that has already started or finished.
+     *
+     * <p>Unlike a terminal booking, a late {@code PAID} here is legitimate — the
+     * guest may settle after check-in — so the payment status is recorded either
+     * way. What never happens is a status change, an inventory release, or a
+     * cancel/expire notification: the stay itself is a fact by now.
+     */
+    private void syncStayPaymentOnly(Booking booking, SyncBookingPaymentRequest request) {
+        String incomingPaymentStatus = request.getPaymentStatus() == null
+                ? ""
+                : request.getPaymentStatus().trim().toUpperCase();
+
+        if (!incomingPaymentStatus.isEmpty()) {
+            booking.setPaymentStatus(PaymentStatus.valueOf(incomingPaymentStatus));
+            if ("PAID".equals(incomingPaymentStatus)) {
+                if (booking.getConfirmedAt() == null) {
+                    booking.setConfirmedAt(request.getPaidAt() != null ? request.getPaidAt() : LocalDateTime.now());
+                }
+                booking.setHoldExpiresAt(null);
+            }
+            bookingRepository.save(booking);
+        }
+
+        log.info(
+                "[BookingService] Preserved in-stay booking {} as {} while recording payment status {}",
+                booking.getId(), booking.getStatus(), incomingPaymentStatus);
+    }
+
+    private void syncTerminalBookingPaymentOnly(Booking booking, SyncBookingPaymentRequest request) {
+        String incomingPaymentStatus = request.getPaymentStatus() == null
+                ? ""
+                : request.getPaymentStatus().trim().toUpperCase();
+
+        if ("PAID".equals(incomingPaymentStatus)) {
+            log.error(
+                    "[BookingService] Rejected PAID resurrection for terminal booking {} (status={}); payment reconciliation/refund is required",
+                    booking.getId(), booking.getStatus());
+            throw new BadRequestException("Terminal booking cannot be reactivated by a late payment");
+        }
+
+        if ("CANCELLED".equals(incomingPaymentStatus)
+                || "EXPIRED".equals(incomingPaymentStatus)
+                || "REFUNDED".equals(incomingPaymentStatus)) {
+            booking.setPaymentStatus(PaymentStatus.valueOf(incomingPaymentStatus));
+            if ("REFUNDED".equals(incomingPaymentStatus) && booking.getCancelledAt() == null) {
+                booking.setCancelledAt(LocalDateTime.now());
+            }
+            bookingRepository.save(booking);
+        }
+
+        log.info(
+                "[BookingService] Preserved terminal booking {} as {} while processing payment status {}",
+                booking.getId(), booking.getStatus(), incomingPaymentStatus);
     }
 
     private CancellationPolicySnapshot captureRefundPolicy(Long roomId) {

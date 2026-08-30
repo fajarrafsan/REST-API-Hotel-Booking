@@ -7,6 +7,7 @@ import com.Roomly.hotel_management_system.auth.dto.response.AuthResponseDto;
 import com.Roomly.hotel_management_system.auth.dto.response.LoginResultDto;
 import com.Roomly.hotel_management_system.auth.dto.response.RegisterResponseDto;
 import com.Roomly.hotel_management_system.user.models.User;
+import com.Roomly.hotel_management_system.user.models.UserStatus;
 
 @Component
 public class AuthMapper {
@@ -37,6 +38,7 @@ public class AuthMapper {
                 .role(user.getRole())
                 .hotelId(user.getHotelId())
                 .status(user.getStatus())
+                .active(user.getStatus() == UserStatus.ACTIVE)
                 .build();
     }
 
@@ -58,6 +60,7 @@ public class AuthMapper {
                 .fullName(user.getFullName())
                 .email(user.getEmail())
                 .role(user.getRole())
+                .hotelId(user.getHotelId())
                 .build();
 
     }

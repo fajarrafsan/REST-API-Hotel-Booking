@@ -471,7 +471,12 @@ public class BookingCancellationServiceImpl implements BookingCancellationServic
     }
 
     private void validateOwnership(Booking booking, Actor actor) {
-        if (actor.role() == CancelledByRole.ADMIN || actor.role() == CancelledByRole.RECEPTIONIST) {
+        if (actor.role() == CancelledByRole.ADMIN) {
+            return;
+        }
+        if (actor.role() == CancelledByRole.RECEPTIONIST
+                && actor.hotelId() != null
+                && actor.hotelId().equals(booking.getHotelId())) {
             return;
         }
         if (actor.role() == CancelledByRole.CUSTOMER
@@ -480,8 +485,9 @@ public class BookingCancellationServiceImpl implements BookingCancellationServic
             return;
         }
         log.warn(
-                "[BookingCancellationService] Denied userId={} role={} access to bookingId={} ownedBy={}",
-                actor.userId(), actor.role(), booking.getId(), booking.getUserId());
+                "[BookingCancellationService] Denied userId={} role={} hotelId={} access to bookingId={} ownedBy={} hotelId={}",
+                actor.userId(), actor.role(), actor.hotelId(), booking.getId(), booking.getUserId(),
+                booking.getHotelId());
         throw new AccessDeniedException("You are not authorized to access this booking");
     }
 
@@ -496,17 +502,17 @@ public class BookingCancellationServiceImpl implements BookingCancellationServic
         }
 
         CancelledByRole role = mapRole(principal.getRole());
-        return new Actor(principal.getUserId(), role);
+        return new Actor(principal.getUserId(), role, principal.getHotelId());
     }
 
     private CancelledByRole mapRole(String role) {
         if (role == null) {
-            return CancelledByRole.CUSTOMER;
+            throw new AccessDeniedException("Unsupported booking cancellation role");
         }
         try {
             return CancelledByRole.valueOf(role.trim().toUpperCase());
         } catch (IllegalArgumentException ex) {
-            return CancelledByRole.CUSTOMER;
+            throw new AccessDeniedException("Unsupported booking cancellation role");
         }
     }
 
@@ -602,6 +608,6 @@ public class BookingCancellationServiceImpl implements BookingCancellationServic
         }
     }
 
-    private record Actor(Long userId, CancelledByRole role) {
+    private record Actor(Long userId, CancelledByRole role, Long hotelId) {
     }
 }

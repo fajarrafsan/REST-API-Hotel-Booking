@@ -1,6 +1,7 @@
 package com.payment_service.client.dto;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
@@ -33,4 +34,5 @@ public class BookingSnapshotResponse {
 
     private String status;
     private String paymentStatus;
+    private LocalDateTime holdExpiresAt;
 }

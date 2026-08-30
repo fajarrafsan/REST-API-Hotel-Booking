@@ -126,6 +126,11 @@ public class RoomUnitServiceImpl implements RoomUnitService {
     }
 
     @Override
+    public Long getHotelIdByUnitId(Long unitId) {
+        return getValidRoomUnit(unitId).getRoom().getHotelId();
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public RoomInventorySummaryResponse getInventorySummary() {
         log.info("[RoomUnitService] Building system-wide room-unit inventory summary");

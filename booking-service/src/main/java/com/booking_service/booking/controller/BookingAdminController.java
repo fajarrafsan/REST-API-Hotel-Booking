@@ -3,6 +3,7 @@ package com.booking_service.booking.controller;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,6 +32,7 @@ public class BookingAdminController {
     private final BookingService bookingService;
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<BookingResponse>>> list(
             @RequestParam(required = false) String status
     ) {
@@ -43,6 +45,7 @@ public class BookingAdminController {
     }
 
     @PostMapping("/{bookingId}/confirm")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST')")
     public ResponseEntity<ApiResponse<BookingResponse>> confirm(
             @PathVariable Long bookingId,
             @RequestBody(required = false) ConfirmBookingRequest request
@@ -56,6 +59,7 @@ public class BookingAdminController {
     }
 
     @PostMapping("/{bookingId}/check-in")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST')")
     public ResponseEntity<ApiResponse<BookingResponse>> checkIn(
             @PathVariable Long bookingId,
             @Valid @RequestBody CheckInRequest request
@@ -70,6 +74,7 @@ public class BookingAdminController {
     }
 
     @PostMapping("/{bookingId}/check-out")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST')")
     public ResponseEntity<ApiResponse<BookingResponse>> checkOut(@PathVariable Long bookingId) {
         log.info("[BookingAdminController] Received request to check-out booking ID: {}", bookingId);
         

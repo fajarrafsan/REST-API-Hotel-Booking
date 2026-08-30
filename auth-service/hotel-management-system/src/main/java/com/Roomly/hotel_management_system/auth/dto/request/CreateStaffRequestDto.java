@@ -1,9 +1,15 @@
 package com.Roomly.hotel_management_system.auth.dto.request;
 
+import java.util.EnumSet;
+import java.util.Set;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.Roomly.hotel_management_system.user.models.Role;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.*;
 
@@ -13,6 +19,11 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 public class CreateStaffRequestDto {
+
+    private static final Set<Role> HOTEL_SCOPED_ROLES = EnumSet.of(
+            Role.RECEPTIONIST,
+            Role.HOUSEKEEPING,
+            Role.MAINTENANCE);
 
     @NotBlank(message = "Full name is required")
     @Size(max = 100)
@@ -30,6 +41,12 @@ public class CreateStaffRequestDto {
     @NotNull(message = "Role is required")
     private Role role;
 
-    @NotNull(message = "Hotel ID is required")
+    @Positive(message = "Hotel ID must be positive")
     private Long hotelId;
+
+    @JsonIgnore
+    @AssertTrue(message = "Hotel ID is required for operational staff roles")
+    public boolean isHotelAssignmentValid() {
+        return role == null || !HOTEL_SCOPED_ROLES.contains(role) || hotelId != null;
+    }
 }

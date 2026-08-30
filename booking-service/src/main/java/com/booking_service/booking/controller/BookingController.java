@@ -1,6 +1,7 @@
 package com.booking_service.booking.controller;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -34,9 +35,12 @@ public class BookingController {
     private final BookingService bookingService;
 
     @PostMapping
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<ApiResponse<BookingResponse>> create(@Valid @RequestBody CreateBookingRequest request) {
-        log.info("[BookingController] Received request to create new booking for user ID: {} and room ID: {}",
-                request.getUserId(), request.getRoomId());
+        Long userId = currentUserId();
+        request.setUserId(userId);
+        log.info("[BookingController] Received request to create new booking for authenticated user ID: {} and room ID: {}",
+                userId, request.getRoomId());
 
         BookingResponse response = bookingService.create(request);
 

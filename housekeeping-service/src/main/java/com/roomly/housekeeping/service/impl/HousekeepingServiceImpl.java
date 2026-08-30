@@ -1,6 +1,7 @@
 package com.roomly.housekeeping.service.impl;
 
 import com.common.messaging.EventType;
+import com.common.security.jwt.UserPrincipal;
 import com.roomly.housekeeping.client.RoomInternalClient;
 import com.roomly.housekeeping.event.HousekeepingEventPublisher;
 import com.roomly.housekeeping.dto.request.CreateHousekeepingTaskRequest;
@@ -14,6 +15,7 @@ import com.roomly.housekeeping.model.Status;
 import com.roomly.housekeeping.model.TaskType;
 import com.roomly.housekeeping.repository.HousekeepingTaskRepository;
 import com.roomly.housekeeping.service.HousekeepingService;
+import com.roomly.housekeeping.security.HousekeepingAccessGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -31,16 +33,37 @@ public class HousekeepingServiceImpl implements HousekeepingService {
     private final HousekeepingTaskMapper housekeepingTaskMapper;
     private final RoomInternalClient roomInternalClient;
     private final HousekeepingEventPublisher housekeepingEventPublisher;
+    private final HousekeepingAccessGuard accessGuard;
 
     @Override
     @Transactional
     public HousekeepingTaskResponse createTask(CreateHousekeepingTaskRequest request) {
-        log.info("[HousekeepingService] Creating task for room unit ID: {}", request.getRoomUnitId());
+        UserPrincipal actor = accessGuard.requireOperationalActor();
+        Long unitHotelId = roomInternalClient.getUnitHotelId(request.getRoomUnitId());
+        Long scopedHotelId = accessGuard.resolveHotelScope(request.getHotelId(), actor);
+        if (accessGuard.isAdmin(actor) && scopedHotelId == null) {
+            scopedHotelId = unitHotelId;
+        }
+        validateRoomUnitHotel(request.getRoomUnitId(), unitHotelId, scopedHotelId);
+        return persistNewTask(request, scopedHotelId);
+    }
+
+    @Override
+    @Transactional
+    public HousekeepingTaskResponse createInternalTask(CreateHousekeepingTaskRequest request) {
+        Long unitHotelId = roomInternalClient.getUnitHotelId(request.getRoomUnitId());
+        validateRoomUnitHotel(request.getRoomUnitId(), unitHotelId, request.getHotelId());
+        return persistNewTask(request, request.getHotelId());
+    }
+
+    private HousekeepingTaskResponse persistNewTask(CreateHousekeepingTaskRequest request, Long hotelId) {
+        log.info("[HousekeepingService] Creating task for room unit ID: {} in hotel ID: {}",
+                request.getRoomUnitId(), hotelId);
 
         HousekeepingTask task = HousekeepingTask.builder()
                 .roomUnitId(request.getRoomUnitId())
                 .bookingId(request.getBookingId())
-                .hotelId(request.getHotelId())
+                .hotelId(hotelId)
                 .taskType(request.getTaskType() != null ? request.getTaskType() : TaskType.CLEANING)
                 .status(Status.PENDING)
                 .assignedToUserId(request.getAssignedToUserId())
@@ -54,8 +77,26 @@ public class HousekeepingServiceImpl implements HousekeepingService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<HousekeepingTaskResponse> getTasks(Status status, Long hotelId, Long assignedToUserId) {
+        UserPrincipal actor = accessGuard.requireOperationalActor();
+        Long scopedHotelId = accessGuard.resolveHotelScope(hotelId, actor);
+        return housekeepingTaskRepository.findAllForOperations(status, scopedHotelId, assignedToUserId)
+                .stream()
+                .map(housekeepingTaskMapper::toResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<HousekeepingTaskResponse> getTasksByRoomUnitId(Long roomUnitId) {
-        return housekeepingTaskRepository.findByRoomUnitIdOrderByCreatedAtDesc(roomUnitId)
+        UserPrincipal actor = accessGuard.requireOperationalActor();
+        Long unitHotelId = roomInternalClient.getUnitHotelId(roomUnitId);
+        Long scopedHotelId = accessGuard.resolveHotelScope(unitHotelId, actor);
+        List<HousekeepingTask> tasks = accessGuard.isAdmin(actor)
+                ? housekeepingTaskRepository.findByRoomUnitIdOrderByCreatedAtDesc(roomUnitId)
+                : housekeepingTaskRepository.findByRoomUnitIdAndHotelIdOrderByCreatedAtDesc(
+                        roomUnitId, scopedHotelId);
+        return tasks
                 .stream()
                 .map(housekeepingTaskMapper::toResponse)
                 .toList();
@@ -64,7 +105,9 @@ public class HousekeepingServiceImpl implements HousekeepingService {
     @Override
     @Transactional(readOnly = true)
     public List<HousekeepingTaskResponse> getPendingTasks() {
-        return housekeepingTaskRepository.findByStatusOrderByCreatedAtDesc(Status.PENDING)
+        UserPrincipal actor = accessGuard.requireOperationalActor();
+        Long scopedHotelId = accessGuard.resolveHotelScope(null, actor);
+        return housekeepingTaskRepository.findAllForOperations(Status.PENDING, scopedHotelId, null)
                 .stream()
                 .map(housekeepingTaskMapper::toResponse)
                 .toList();
@@ -75,6 +118,10 @@ public class HousekeepingServiceImpl implements HousekeepingService {
     public HousekeepingTaskResponse startTask(Long taskId, Long assignedToUserId) {
         log.info("[HousekeepingService] Starting task ID: {}", taskId);
         HousekeepingTask task = getTaskOrThrow(taskId);
+        UserPrincipal actor = accessGuard.requireOperationalActor();
+        Long resolvedAssignee = accessGuard.resolveStartAssignee(task, assignedToUserId, actor);
+        validateRoomUnitHotel(task.getRoomUnitId(), roomInternalClient.getUnitHotelId(task.getRoomUnitId()),
+                task.getHotelId());
 
         if (task.getStatus() != Status.PENDING) {
             throw new BadRequestException("Only pending tasks can be started");
@@ -82,9 +129,7 @@ public class HousekeepingServiceImpl implements HousekeepingService {
 
         task.setStatus(Status.IN_PROGRESS);
         task.setStartedAt(LocalDateTime.now());
-        if (assignedToUserId != null) {
-            task.setAssignedToUserId(assignedToUserId);
-        }
+        task.setAssignedToUserId(resolvedAssignee);
 
         HousekeepingTask saved = housekeepingTaskRepository.save(task);
 
@@ -105,6 +150,10 @@ public class HousekeepingServiceImpl implements HousekeepingService {
     public HousekeepingTaskResponse completeTask(Long taskId) {
         log.info("[HousekeepingService] Completing task ID: {}", taskId);
         HousekeepingTask task = getTaskOrThrow(taskId);
+        UserPrincipal actor = accessGuard.requireOperationalActor();
+        accessGuard.validateCompletionAssignee(task, actor);
+        validateRoomUnitHotel(task.getRoomUnitId(), roomInternalClient.getUnitHotelId(task.getRoomUnitId()),
+                task.getHotelId());
 
         if (task.getStatus() != Status.IN_PROGRESS) {
             throw new BadRequestException("Only in-progress tasks can be completed");
@@ -132,6 +181,7 @@ public class HousekeepingServiceImpl implements HousekeepingService {
     public HousekeepingTaskResponse cancelTask(Long taskId) {
         log.info("[HousekeepingService] Cancelling task ID: {}", taskId);
         HousekeepingTask task = getTaskOrThrow(taskId);
+        accessGuard.validateTaskScope(task, accessGuard.requireOperationalActor());
 
         if (task.getStatus() == Status.DONE) {
             throw new BadRequestException("Done tasks cannot be cancelled");
@@ -147,6 +197,11 @@ public class HousekeepingServiceImpl implements HousekeepingService {
     public HousekeepingTaskResponse updateTask(Long taskId, UpdateHousekeepingTaskRequest request) {
         log.info("[HousekeepingService] Updating task ID: {}", taskId);
         HousekeepingTask task = getTaskOrThrow(taskId);
+        accessGuard.validateTaskScope(task, accessGuard.requireOperationalActor());
+
+        if (request.getStatus() != null) {
+            throw new BadRequestException("Task status must be changed through start, complete, or cancel actions");
+        }
 
         if (request.getAssignedToUserId() != null) {
             task.setAssignedToUserId(request.getAssignedToUserId());
@@ -154,10 +209,6 @@ public class HousekeepingServiceImpl implements HousekeepingService {
 
         if (request.getTaskType() != null) {
             task.setTaskType(request.getTaskType());
-        }
-
-        if (request.getStatus() != null) {
-            task.setStatus(request.getStatus());
         }
 
         if (request.getNotes() != null) {
@@ -171,5 +222,16 @@ public class HousekeepingServiceImpl implements HousekeepingService {
     private HousekeepingTask getTaskOrThrow(Long taskId) {
         return housekeepingTaskRepository.findById(taskId)
                 .orElseThrow(() -> new ResourceNotFoundException("Housekeeping task not found with id: " + taskId));
+    }
+
+    private void validateRoomUnitHotel(Long roomUnitId, Long actualHotelId, Long expectedHotelId) {
+        if (expectedHotelId == null) {
+            throw new BadRequestException("hotelId is required for a housekeeping task");
+        }
+        if (actualHotelId == null || !expectedHotelId.equals(actualHotelId)) {
+            log.warn("[HousekeepingService] Room unit {} belongs to hotel {}, not requested hotel {}",
+                    roomUnitId, actualHotelId, expectedHotelId);
+            throw new BadRequestException("Room unit does not belong to the task's hotel");
+        }
     }
 }

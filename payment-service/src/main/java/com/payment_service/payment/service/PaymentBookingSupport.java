@@ -1,6 +1,7 @@
 package com.payment_service.payment.service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Set;
 
 import org.springframework.security.access.AccessDeniedException;
@@ -25,7 +26,10 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class PaymentBookingSupport {
 
-    private static final Set<String> PAYABLE_BOOKING_STATUSES = Set.of("PENDING", "CONFIRMED");
+    private static final Set<String> PAYABLE_BOOKING_STATUSES = Set.of(
+            "PENDING",
+            "WAITING_PAYMENT",
+            "CONFIRMED");
     private static final Set<String> PAYABLE_PAYMENT_STATUSES = Set.of("UNPAID", "PENDING", "FAILED");
 
     private final BookingInternalClient bookingInternalClient;
@@ -47,17 +51,32 @@ public class PaymentBookingSupport {
     }
 
     public void authorizePaymentCreate(UserPrincipal actor, BookingSnapshotResponse booking) {
-        if ("CUSTOMER".equalsIgnoreCase(actor.getRole())
-                && !booking.getUserId().equals(actor.getUserId())) {
+        String role = normalize(actor.getRole());
+        boolean allowed = switch (role) {
+            case "ADMIN" -> true;
+            case "RECEPTIONIST" -> actor.getHotelId() != null
+                    && actor.getHotelId().equals(booking.getHotelId());
+            case "CUSTOMER" -> actor.getUserId() != null
+                    && actor.getUserId().equals(booking.getUserId());
+            default -> false;
+        };
+        if (!allowed) {
             log.warn(
-                    "[PaymentService] Security Alert: User ID {} (CUSTOMER) attempted to pay booking {} owned by User ID {}",
-                    actor.getUserId(), booking.getId(), booking.getUserId());
+                    "[PaymentService] Denied userId={} role={} hotelId={} payment creation for bookingId={} ownerId={} hotelId={}",
+                    actor.getUserId(), role, actor.getHotelId(), booking.getId(), booking.getUserId(),
+                    booking.getHotelId());
             throw new AccessDeniedException("You are not authorized to pay for this booking");
         }
 
         String bookingStatus = normalize(booking.getStatus());
         if (!PAYABLE_BOOKING_STATUSES.contains(bookingStatus)) {
             throw new BadRequestException("Booking status " + booking.getStatus() + " cannot be paid");
+        }
+
+        if (("PENDING".equals(bookingStatus) || "WAITING_PAYMENT".equals(bookingStatus))
+                && booking.getHoldExpiresAt() != null
+                && !booking.getHoldExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new BadRequestException("Booking payment hold has expired");
         }
 
         String paymentStatus = normalize(booking.getPaymentStatus());

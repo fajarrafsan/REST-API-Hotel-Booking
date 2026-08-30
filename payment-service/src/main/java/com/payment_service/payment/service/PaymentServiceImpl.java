@@ -227,6 +227,9 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         Payment payment = mutationService.getPaymentOrThrow(paymentId);
+        if (!internal) {
+            accessGuard.validatePaymentOwnership(payment, staffActor);
+        }
         if (payment.getStatus() != PaymentStatus.PAID) {
             log.warn("[PaymentService] Refund forbidden. Payment ID: {} is in {} state (expected PAID)", paymentId,
                     payment.getStatus());

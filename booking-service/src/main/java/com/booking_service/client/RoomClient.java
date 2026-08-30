@@ -37,12 +37,12 @@ public interface RoomClient {
         @GetMapping("/internal/rooms/{roomId}/policies/refund")
         ApiResponse<RefundPolicyResponse> getRefundPolicy(@PathVariable("roomId") Long roomId);
 
-        @PostMapping("/admin/rooms/{roomUnitId}/occupy")
+        @PostMapping("/internal/rooms/units/{roomUnitId}/occupy")
         ApiResponse<Void> occupyRoomUnit(
                         @PathVariable("roomUnitId") Long roomUnitId,
                         @RequestParam("assignedToBookingId") Long assignedToBookingId);
         
-        @PostMapping("/admin/rooms/{roomUnitId}/checkout")
+        @PostMapping("/internal/rooms/units/{roomUnitId}/checkout")
         ApiResponse<Void> checkoutRoomUnit(
                         @PathVariable("roomUnitId") Long roomUnitId,
                         @RequestParam(value = "bookingId", required = false) Long bookingId);

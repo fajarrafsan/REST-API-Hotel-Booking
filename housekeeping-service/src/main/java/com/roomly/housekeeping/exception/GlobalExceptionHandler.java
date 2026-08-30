@@ -6,6 +6,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -54,6 +55,28 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.badRequest()
                 .body(buildErrorResponse(HttpStatus.BAD_REQUEST, "Validation failed", errors, request));
+    }
+
+    /**
+     * A {@code @PreAuthorize} denial reaches the advice as an
+     * {@link AccessDeniedException}; without this it fell through to the generic
+     * handler and a staff member without the right role got a 500 instead of a
+     * 403 — which the front end reads as a broken service rather than a
+     * permission problem.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccessDenied(
+            AccessDeniedException ex,
+            HttpServletRequest request) {
+
+        log.warn("[GlobalExceptionHandler] 403 Forbidden at {}: {}", request.getRequestURI(), ex.getMessage());
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(buildErrorResponse(
+                        HttpStatus.FORBIDDEN,
+                        "Access denied. You don't have permission to access this resource.",
+                        null,
+                        request));
     }
 
     @ExceptionHandler(Exception.class)

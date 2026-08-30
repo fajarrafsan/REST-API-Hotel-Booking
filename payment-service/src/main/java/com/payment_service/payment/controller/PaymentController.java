@@ -1,6 +1,7 @@
 package com.payment_service.payment.controller;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -111,6 +112,7 @@ public class PaymentController {
         }
 
         @PostMapping("/{paymentId}/cancel")
+        @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'CUSTOMER')")
         public ResponseEntity<ApiResponse<PaymentResponse>> cancel(@PathVariable Long paymentId) {
                 log.info("[PaymentController] Request received to cancel payment for ID: {}", paymentId);
                 PaymentResponse response = paymentService.cancel(paymentId);

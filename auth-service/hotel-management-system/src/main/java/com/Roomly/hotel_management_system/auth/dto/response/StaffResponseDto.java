@@ -16,4 +16,5 @@ public class StaffResponseDto {
     private Role role;
     private Long hotelId;
     private UserStatus status;
+    private boolean active;
 }

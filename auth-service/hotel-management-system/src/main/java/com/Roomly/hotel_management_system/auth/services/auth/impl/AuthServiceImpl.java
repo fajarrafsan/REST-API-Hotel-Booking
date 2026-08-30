@@ -199,6 +199,7 @@ public class AuthServiceImpl implements AuthService {
                 .fullName(user.getFullName())
                 .email(user.getEmail())
                 .role(user.getRole())
+                .hotelId(user.getHotelId())
                 .build();
     }
 

@@ -243,6 +243,7 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 | `GET /api/rooms/{roomId}/policies/grouped` | Policies grouped by type |
 | `POST /api/internal/rooms/{roomId}/availability/reserve` · `/release` | **Pessimistic-locked inventory reserve/release** |
 | `GET /api/internal/rooms/{roomId}/policies/refund` | Refund policy snapshot for booking-service |
+| `POST /api/internal/rooms/units/{unitId}/occupy` · `/checkout` | Internal booking lifecycle hooks; avoids granting room-admin access to front-desk users |
 | `PUT /api/internal/rooms/units/{unitId}/status` | Publishes `ROOM_READY` on → `AVAILABLE` |
 
 **Dev seeders** (`app.seeder.enabled` / `APP_SEEDER_ENABLED`, default `false` locally; Docker Compose sets `true`)
@@ -265,9 +266,9 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 |---|---|---|---|
 | `POST` | `/api/bookings` | JWT | Creates booking; validates capacity, availability, prices; **reserves inventory** |
 | `GET` | `/api/bookings/{id}` · `/code/{code}` | JWT (owner/ADMIN) | Ownership-enforced |
-| `POST` | `/api/admin/bookings/{id}/confirm` | staff | Sets `CONFIRMED`+`PAID` |
-| `POST` | `/api/admin/bookings/{id}/check-in` | staff | Rejects **before date** & **before hotel check-in time** |
-| `POST` | `/api/admin/bookings/{id}/check-out` | staff | Releases availability + syncs unit check-out |
+| `POST` | `/api/admin/bookings/{id}/confirm` | ADMIN/RECEPTIONIST | Sets `CONFIRMED`+`PAID` |
+| `POST` | `/api/admin/bookings/{id}/check-in` | ADMIN/RECEPTIONIST | Rejects **before date** & **before hotel check-in time** |
+| `POST` | `/api/admin/bookings/{id}/check-out` | ADMIN/RECEPTIONIST | Releases availability + syncs unit check-out |
 | `POST` | `/api/bookings/{bookingId}/cancel` | JWT | **Full cancellation workflow** |
 | `GET` | `/api/bookings/{bookingId}/cancellation` | JWT | Cancellation record |
 | `GET` | `/api/admin/cancellations?status=` | ADMIN | List cancellations |
@@ -335,11 +336,11 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 
 | Method | Path | Access |
 |---|---|---|
-| `POST` | `/api/admin/housekeeping/tasks` | ADMIN/STAFF |
-| `GET` | `/api/admin/housekeeping/room-units/{id}/tasks` · `/tasks/pending` | ADMIN/STAFF |
-| `PATCH` | `/api/admin/housekeeping/tasks/{id}/start?assignedToUserId=` | ADMIN/STAFF |
-| `PATCH` | `/api/admin/housekeeping/tasks/{id}/complete` · `/cancel` | ADMIN/STAFF |
-| `PUT` | `/api/admin/housekeeping/tasks/{id}` | ADMIN/STAFF |
+| `GET` | `/api/admin/housekeeping/tasks?status=&hotelId=&assignedToUserId=` | ADMIN/RECEPTIONIST/HOUSEKEEPING/MAINTENANCE |
+| `GET` | `/api/admin/housekeeping/room-units/{id}/tasks` · `/tasks/pending` | ADMIN/RECEPTIONIST/HOUSEKEEPING/MAINTENANCE |
+| `POST` | `/api/admin/housekeeping/tasks` | ADMIN/RECEPTIONIST |
+| `PATCH` | `/api/admin/housekeeping/tasks/{id}` · `/api/admin/housekeeping/tasks/{id}/cancel` | ADMIN/RECEPTIONIST |
+| `PATCH` | `/api/admin/housekeeping/tasks/{id}/start?assignedToUserId=` · `/api/admin/housekeeping/tasks/{id}/complete` | ADMIN/HOUSEKEEPING/MAINTENANCE |
 | `POST` | `/api/internal/housekeeping/tasks` | internal (room check-out hook) |
 
 **Notable internals**
