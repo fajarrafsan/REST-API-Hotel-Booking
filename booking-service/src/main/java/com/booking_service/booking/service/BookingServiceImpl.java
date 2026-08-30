@@ -198,7 +198,7 @@ public class BookingServiceImpl implements BookingService {
             log.info("[BookingService] Booking created successfully with ID: {} and code: {}", saved.getId(),
                     saved.getBookingCode());
             bookingEventPublisher.publish(EventType.BOOKING_CREATED, saved);
-            return bookingMapper.toResponse(saved, room);
+            return bookingMapper.toResponse(saved, room, fetchHotelNameQuietly(saved.getHotelId()));
 
         } catch (DataAccessException ex) {
             log.error(
@@ -221,7 +221,7 @@ public class BookingServiceImpl implements BookingService {
         validateBookingOwnership(booking);
 
         RoomSummaryResponse room = fetchRoomSummaryQuietly(booking.getRoomId());
-        return bookingMapper.toResponse(booking, room);
+        return bookingMapper.toResponse(booking, room, fetchHotelNameQuietly(booking.getHotelId()));
     }
 
     @Override
@@ -232,7 +232,7 @@ public class BookingServiceImpl implements BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
 
         RoomSummaryResponse room = fetchRoomSummaryQuietly(booking.getRoomId());
-        return bookingMapper.toResponse(booking, room);
+        return bookingMapper.toResponse(booking, room, fetchHotelNameQuietly(booking.getHotelId()));
     }
 
     @Override
@@ -245,7 +245,7 @@ public class BookingServiceImpl implements BookingService {
         validateBookingOwnership(booking); // 🌟 Baris pengaman
 
         RoomSummaryResponse room = fetchRoomSummaryQuietly(booking.getRoomId());
-        return bookingMapper.toResponse(booking, room);
+        return bookingMapper.toResponse(booking, room, fetchHotelNameQuietly(booking.getHotelId()));
     }
 
     @Override
@@ -260,6 +260,7 @@ public class BookingServiceImpl implements BookingService {
 
         log.debug("[BookingService] Found {} bookings for user ID: {}. Fetching mapping room details...",
                 bookings.size(), userId);
+        Map<Long, String> hotelNames = fetchHotelNamesQuietly(bookings);
         Map<Long, RoomSummaryResponse> roomMap = roomIds.stream()
                 .collect(Collectors.toMap(
                         id -> id,
@@ -276,7 +277,7 @@ public class BookingServiceImpl implements BookingService {
                         }));
 
         return bookings.stream()
-                .map(b -> bookingMapper.toResponse(b, roomMap.get(b.getRoomId())))
+                .map(b -> bookingMapper.toResponse(b, roomMap.get(b.getRoomId()), hotelNames.get(b.getHotelId())))
                 .toList();
     }
 
@@ -310,6 +311,7 @@ public class BookingServiceImpl implements BookingService {
      */
     private List<BookingResponse> toResponsesWithRooms(List<Booking> bookings) {
         Map<Long, RoomSummaryResponse> roomMap = new HashMap<>();
+        Map<Long, String> hotelNames = fetchHotelNamesQuietly(bookings);
 
         bookings.stream()
                 .map(Booking::getRoomId)
@@ -325,7 +327,7 @@ public class BookingServiceImpl implements BookingService {
                 });
 
         return bookings.stream()
-                .map(b -> bookingMapper.toResponse(b, roomMap.get(b.getRoomId())))
+                .map(b -> bookingMapper.toResponse(b, roomMap.get(b.getRoomId()), hotelNames.get(b.getHotelId())))
                 .toList();
     }
 
@@ -348,7 +350,7 @@ public class BookingServiceImpl implements BookingService {
         Booking saved = bookingRepository.saveAndFlush(booking); // 🌟 FIX: saveAndFlush
         log.info("[BookingService] Booking ID: {} confirmed successfully.", saved.getId());
         bookingEventPublisher.publish(EventType.BOOKING_CONFIRMED, saved);
-        return bookingMapper.toResponse(saved, fetchRoomSummaryQuietly(saved.getRoomId()));
+        return bookingMapper.toResponse(saved, fetchRoomSummaryQuietly(saved.getRoomId()), fetchHotelNameQuietly(saved.getHotelId()));
     }
 
     @Override
@@ -419,7 +421,7 @@ public class BookingServiceImpl implements BookingService {
         log.info("[BookingService] Booking ID: {} checked in successfully.", saved.getId());
         bookingEventPublisher.publish(EventType.CHECKIN_SUCCESS, saved);
 
-        return bookingMapper.toResponse(saved, fetchRoomSummaryQuietly(saved.getRoomId()));
+        return bookingMapper.toResponse(saved, fetchRoomSummaryQuietly(saved.getRoomId()), fetchHotelNameQuietly(saved.getHotelId()));
     }
 
     @Override
@@ -470,7 +472,7 @@ public class BookingServiceImpl implements BookingService {
             }
         }
 
-        return bookingMapper.toResponse(saved, fetchRoomSummaryQuietly(saved.getRoomId()));
+        return bookingMapper.toResponse(saved, fetchRoomSummaryQuietly(saved.getRoomId()), fetchHotelNameQuietly(saved.getHotelId()));
     }
 
     @Transactional
@@ -718,6 +720,35 @@ public class BookingServiceImpl implements BookingService {
                 .build());
     }
 
+    /**
+     * The hotel name is presentation only — a booking response is still useful
+     * without it, and clients fall back to "Hotel #id" — so a hotel-service
+     * hiccup must never fail the booking call itself.
+     */
+    private String fetchHotelNameQuietly(Long hotelId) {
+        if (hotelId == null) {
+            return null;
+        }
+        try {
+            HotelSummaryResponse hotel = hotelClient.getHotelById(hotelId);
+            return hotel == null ? null : hotel.getName();
+        } catch (Exception e) {
+            log.warn("[BookingService] Failed to retrieve hotel name for hotel ID {}: {}", hotelId, e.getMessage());
+            return null;
+        }
+    }
+
+    /** One lookup per distinct hotel, so a list of bookings is not N calls. */
+    private Map<Long, String> fetchHotelNamesQuietly(List<Booking> bookings) {
+        Map<Long, String> hotelNames = new HashMap<>();
+        bookings.stream()
+                .map(Booking::getHotelId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .forEach(id -> hotelNames.put(id, fetchHotelNameQuietly(id)));
+        return hotelNames;
+    }
+
     private RoomSummaryResponse fetchRoomSummaryQuietly(Long roomId) {
         try {
             return roomClient.getRoomById(roomId).getData();
@@ -938,9 +969,18 @@ public class BookingServiceImpl implements BookingService {
                     .build();
         } catch (BadRequestException ex) {
             throw ex;
+        } catch (ResourceNotFoundException | FeignException.NotFound ex) {
+            // room-service answers 404 when the room has no active REFUND policy,
+            // which CustomFeignErrorDecoder turns into ResourceNotFoundException.
+            // The old catch-all turned that into "unable to load", which read as a
+            // broken service and never told the admin what was actually missing.
+            log.warn("[BookingService] Room {} has no active refund policy, so it cannot be booked yet", roomId);
+            throw new BadRequestException(
+                    "Room " + roomId + " has no active cancellation/refund policy yet. "
+                            + "Add one to the room before it can be booked.");
         } catch (Exception ex) {
             log.error("[BookingService] Failed to load refund policy for room {}: {}", roomId, ex.getMessage());
-            throw new BadRequestException("Unable to load cancellation policy for this room");
+            throw new BadRequestException("Unable to load the cancellation policy for this room right now. Please try again.");
         }
     }
 

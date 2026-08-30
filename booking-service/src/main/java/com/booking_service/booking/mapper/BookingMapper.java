@@ -47,7 +47,12 @@ public class BookingMapper {
                 .build();
     }
 
-    public BookingResponse toResponse(Booking booking, RoomSummaryResponse room) {
+    /**
+     * @param hotelName resolved by the caller from hotel-service; null when that
+     *                  lookup failed, which the clients render as "Hotel #id"
+     *                  rather than an empty heading.
+     */
+    public BookingResponse toResponse(Booking booking, RoomSummaryResponse room, String hotelName) {
         return BookingResponse.builder()
                 .id(booking.getId())
                 .bookingCode(booking.getBookingCode())
@@ -56,7 +61,7 @@ public class BookingMapper {
                 .roomId(booking.getRoomId())
                 .assignedRoomUnitId(booking.getAssignedRoomUnitId())
                 .roomName(room != null ? room.getRoomName() : null)
-                .hotelName(null)
+                .hotelName(hotelName)
                 .checkInDate(booking.getCheckInDate())
                 .checkOutDate(booking.getCheckOutDate())
                 .adultCount(booking.getAdultCount())
