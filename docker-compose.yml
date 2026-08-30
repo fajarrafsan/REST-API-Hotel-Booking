@@ -65,6 +65,10 @@ services:
     ports:
       - "8080:8080"
     environment:
+      # Timestamps are stored and returned as local wall-clock time, so the
+      # JVM must run in the same zone the guests and staff read them in;
+      # a UTC container made every date in the UI read 7 hours early.
+      TZ: ${TZ:-Asia/Jakarta}
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: ${EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE}
       APP_CORS_ALLOWED_ORIGIN: ${APP_CORS_ALLOWED_ORIGIN}
     depends_on:
@@ -79,6 +83,10 @@ services:
     ports:
       - "8081:8081"
     environment:
+      # Timestamps are stored and returned as local wall-clock time, so the
+      # JVM must run in the same zone the guests and staff read them in;
+      # a UTC container made every date in the UI read 7 hours early.
+      TZ: ${TZ:-Asia/Jakarta}
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
@@ -119,6 +127,10 @@ services:
       - 8.8.8.8
       - 8.8.4.4
     environment:
+      # Timestamps are stored and returned as local wall-clock time, so the
+      # JVM must run in the same zone the guests and staff read them in;
+      # a UTC container made every date in the UI read 7 hours early.
+      TZ: ${TZ:-Asia/Jakarta}
       SERVER_PORT: 8082
       SPRING_APPLICATION_NAME: hotel-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
@@ -172,6 +184,10 @@ services:
       - 8.8.8.8
       - 8.8.4.4
     environment:
+      # Timestamps are stored and returned as local wall-clock time, so the
+      # JVM must run in the same zone the guests and staff read them in;
+      # a UTC container made every date in the UI read 7 hours early.
+      TZ: ${TZ:-Asia/Jakarta}
       SERVER_PORT: 8083
       SPRING_APPLICATION_NAME: room-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
@@ -229,6 +245,10 @@ services:
     ports:
       - "8084:8084"
     environment:
+      # Timestamps are stored and returned as local wall-clock time, so the
+      # JVM must run in the same zone the guests and staff read them in;
+      # a UTC container made every date in the UI read 7 hours early.
+      TZ: ${TZ:-Asia/Jakarta}
       SERVER_PORT: 8084
       SPRING_APPLICATION_NAME: booking-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
@@ -269,6 +289,10 @@ services:
     ports:
       - "8085:8085"
     environment:
+      # Timestamps are stored and returned as local wall-clock time, so the
+      # JVM must run in the same zone the guests and staff read them in;
+      # a UTC container made every date in the UI read 7 hours early.
+      TZ: ${TZ:-Asia/Jakarta}
       SERVER_PORT: 8085
       SPRING_APPLICATION_NAME: payment-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
@@ -310,6 +334,10 @@ services:
     ports:
       - "8087:8087"
     environment:
+      # Timestamps are stored and returned as local wall-clock time, so the
+      # JVM must run in the same zone the guests and staff read them in;
+      # a UTC container made every date in the UI read 7 hours early.
+      TZ: ${TZ:-Asia/Jakarta}
       SERVER_PORT: 8087
       SPRING_APPLICATION_NAME: housekeeping-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
@@ -346,6 +374,10 @@ services:
     ports:
       - "8086:8086"
     environment:
+      # Timestamps are stored and returned as local wall-clock time, so the
+      # JVM must run in the same zone the guests and staff read them in;
+      # a UTC container made every date in the UI read 7 hours early.
+      TZ: ${TZ:-Asia/Jakarta}
       SERVER_PORT: 8086
       SPRING_APPLICATION_NAME: notification-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
@@ -389,6 +421,10 @@ services:
     ports:
       - "8088:8088"
     environment:
+      # Timestamps are stored and returned as local wall-clock time, so the
+      # JVM must run in the same zone the guests and staff read them in;
+      # a UTC container made every date in the UI read 7 hours early.
+      TZ: ${TZ:-Asia/Jakarta}
       SERVER_PORT: 8088
       SPRING_APPLICATION_NAME: invoice-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
@@ -433,6 +469,10 @@ services:
     ports:
       - "8089:8089"
     environment:
+      # Timestamps are stored and returned as local wall-clock time, so the
+      # JVM must run in the same zone the guests and staff read them in;
+      # a UTC container made every date in the UI read 7 hours early.
+      TZ: ${TZ:-Asia/Jakarta}
       SERVER_PORT: 8089
       SPRING_APPLICATION_NAME: review-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
