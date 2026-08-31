@@ -29,7 +29,8 @@ import lombok.extern.slf4j.Slf4j;
  * Tahun Baru, dan hari libur 17 Agustus. Multiplier harga ditentukan dari
  * tipe kamar (presidential/royal = 2.5x, suite/villa = 2.0x, dst).</p>
  *
- * <p>Hanya berjalan jika tabel {@code room_prices} masih kosong.</p>
+ * <p>Menambah harga musiman hanya untuk kamar yang belum memiliki data harga,
+ * sehingga aman dijalankan ulang ketika hotel dan kamar baru ditambahkan.</p>
  */
 @Component
 @ConditionalOnProperty(name = "app.seeder.enabled", havingValue = "true")
@@ -50,11 +51,6 @@ public class RoomPriceSeeder implements CommandLineRunner {
      */
     @Override
     public void run(String... args) {
-        if (roomPriceRepository.count() > 0) {
-            log.info("[Seeder] Room prices already exist, skipping");
-            return;
-        }
-
         // Ambil semua kamar beserta harga dasarnya
         List<Map<String, Object>> roomRows = jdbcTemplate.queryForList(
                 "SELECT id, room_name, base_price FROM rooms ORDER BY hotel_id, id");
@@ -65,11 +61,16 @@ public class RoomPriceSeeder implements CommandLineRunner {
         }
 
         List<RoomPrice> allPrices = new ArrayList<>();
+        int seededRooms = 0;
 
         for (Map<String, Object> row : roomRows) {
             Long roomId = ((Number) row.get("id")).longValue();
             String roomName = (String) row.get("room_name");
             BigDecimal basePrice = new BigDecimal(row.get("base_price").toString());
+
+            if (roomPriceRepository.existsByRoom_Id(roomId)) {
+                continue;
+            }
 
             Room room = roomRepository.findById(roomId).orElse(null);
             if (room == null) {
@@ -77,11 +78,12 @@ public class RoomPriceSeeder implements CommandLineRunner {
             }
 
             allPrices.addAll(buildPrices(room, roomName, basePrice));
+            seededRooms++;
         }
 
         roomPriceRepository.saveAll(allPrices);
-        log.info("[Seeder] Seeded {} room price overrides across {} rooms",
-                allPrices.size(), roomRows.size());
+        log.info("[Seeder] Seeded {} room price overrides for {} new rooms",
+                allPrices.size(), seededRooms);
     }
 
     /**

@@ -33,7 +33,8 @@ import lombok.extern.slf4j.Slf4j;
  * </p>
  *
  * <p>
- * Hanya berjalan jika tabel {@code room_policies} masih kosong.
+ * Menambah kebijakan hanya untuk kamar yang belum memiliki data kebijakan,
+ * sehingga aman dijalankan ulang ketika hotel dan kamar baru ditambahkan.
  * </p>
  */
 @Component
@@ -52,11 +53,6 @@ public class RoomPolicySeeder implements CommandLineRunner {
          */
         @Override
         public void run(String... args) {
-                if (roomPolicyRepository.count() > 0) {
-                        log.info("[Seeder] Room policies already exist, skipping");
-                        return;
-                }
-
                 // Ambil semua kamar dari database
                 List<Map<String, Object>> roomRows = jdbcTemplate.queryForList(
                                 "SELECT id, room_name FROM rooms ORDER BY hotel_id, id");
@@ -68,10 +64,15 @@ public class RoomPolicySeeder implements CommandLineRunner {
 
                 List<RoomPolicy> allPolicies = new ArrayList<>();
                 int total = 0;
+                int seededRooms = 0;
 
                 for (Map<String, Object> row : roomRows) {
                         Long roomId = ((Number) row.get("id")).longValue();
                         String roomName = (String) row.get("room_name");
+
+                        if (roomPolicyRepository.existsByRoom_Id(roomId)) {
+                                continue;
+                        }
 
                         Room room = roomRepository.findById(roomId).orElse(null);
                         if (room == null) {
@@ -81,10 +82,11 @@ public class RoomPolicySeeder implements CommandLineRunner {
                         List<RoomPolicy> policies = buildPolicies(room, roomName);
                         allPolicies.addAll(policies);
                         total += policies.size();
+                        seededRooms++;
                 }
 
                 roomPolicyRepository.saveAll(allPolicies);
-                log.info("[Seeder] Seeded {} room policies across {} rooms", total, roomRows.size());
+                log.info("[Seeder] Seeded {} room policies for {} new rooms", total, seededRooms);
         }
 
         /**

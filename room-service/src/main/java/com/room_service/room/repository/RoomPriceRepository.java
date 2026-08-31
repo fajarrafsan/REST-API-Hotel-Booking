@@ -12,6 +12,8 @@ import com.room_service.room.model.room_price.RoomPrice;
 import com.room_service.room.model.room_price.RoomPriceStatus;
 
 public interface RoomPriceRepository extends JpaRepository<RoomPrice, Long> {
+        boolean existsByRoom_Id(Long roomId);
+
         List<RoomPrice> findByRoom_IdAndStatusOrderByStartDateAsc(Long roomId, RoomPriceStatus status);
 
         List<RoomPrice> findByRoom_IdAndStatusNotOrderByStartDateAsc(Long roomId, RoomPriceStatus status);

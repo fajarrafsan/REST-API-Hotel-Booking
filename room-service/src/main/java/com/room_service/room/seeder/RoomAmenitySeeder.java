@@ -28,7 +28,8 @@ import lombok.extern.slf4j.Slf4j;
  * dasar; kamar bertipe Suite/Villa/Cottage mendapat fasilitas premium
  * (bathtub, minibar, Netflix, dll) dan fasilitas view sesuai tipe kamar.</p>
  *
- * <p>Hanya berjalan jika tabel {@code room_amenities} masih kosong.</p>
+ * <p>Menambah hanya relasi fasilitas yang belum ada, sehingga kamar baru tetap
+ * mendapat amenity saat seeder dijalankan ulang tanpa menggandakan data lama.</p>
  */
 @Component
 @ConditionalOnProperty(name = "app.seeder.enabled", havingValue = "true")
@@ -47,11 +48,6 @@ public class RoomAmenitySeeder implements CommandLineRunner {
      */
     @Override
     public void run(String... args) {
-        if (roomAmenityRepository.count() > 0) {
-            log.info("[Seeder] Room amenities already exist, skipping");
-            return;
-        }
-
         List<Map<String, Object>> roomRows = jdbcTemplate.queryForList(
                 "SELECT id, room_name FROM rooms ORDER BY hotel_id, id");
 

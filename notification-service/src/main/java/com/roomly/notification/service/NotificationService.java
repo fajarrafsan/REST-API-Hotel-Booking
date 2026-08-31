@@ -12,6 +12,7 @@ import com.common.messaging.DomainEvent;
 import com.common.messaging.EventType;
 import com.roomly.notification.dto.request.SendNotificationRequest;
 import com.roomly.notification.dto.response.NotificationResponse;
+import com.roomly.notification.exception.BadRequestException;
 import com.roomly.notification.exception.ResourceNotFoundException;
 import com.roomly.notification.mapper.NotificationMapper;
 import com.roomly.notification.model.DeliveryStatus;
@@ -102,9 +103,7 @@ public class NotificationService {
                 .source("admin")
                 .build();
 
-        RenderedMessage override = request.getTitle() == null || request.getMessage() == null
-                ? null
-                : new RenderedMessage(request.getTitle(), request.getMessage());
+        RenderedMessage override = resolveManualOverride(request.getTitle(), request.getMessage());
 
         List<Long> userIds = request.getUserIds();
         for (Long userId : userIds) {
@@ -113,5 +112,20 @@ public class NotificationService {
         }
         log.info("[NotificationService] Admin dispatched {} to {} user(s)", request.getEventType(), userIds.size());
         return userIds.size();
+    }
+
+    /**
+     * Resolves an optional manual wording override consistently for admin and
+     * internal entry points. Service-level validation protects callers that do
+     * not pass through Jakarta Bean Validation.
+     */
+    public RenderedMessage resolveManualOverride(String title, String message) {
+        if (title == null && message == null) {
+            return null;
+        }
+        if (title == null || message == null || title.isBlank() || message.isBlank()) {
+            throw new BadRequestException("title and message must both be provided, or both be omitted");
+        }
+        return new RenderedMessage(title, message);
     }
 }

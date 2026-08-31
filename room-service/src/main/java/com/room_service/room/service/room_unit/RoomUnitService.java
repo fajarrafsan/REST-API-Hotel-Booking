@@ -15,6 +15,8 @@ public interface RoomUnitService {
 
     List<RoomUnitResponse> getUnitsByRoomId(Long roomId);
 
+    RoomUnitResponse getUnitById(Long unitId);
+
     Long getHotelIdByUnitId(Long unitId);
 
     /** System-wide physical unit counts, for the admin dashboard's capacity KPIs. */

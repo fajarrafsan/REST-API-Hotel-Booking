@@ -14,6 +14,8 @@ import com.room_service.room.model.room_policy.RoomPolicyType;
 
 public interface RoomPolicyRepository extends JpaRepository<RoomPolicy, Long> {
 
+        boolean existsByRoom_Id(Long roomId);
+
         List<RoomPolicy> findByRoom_IdAndStatusOrderByDisplayOrderAsc(Long roomId, RoomPolicyStatus status);
 
         Optional<RoomPolicy> findFirstByRoom_IdAndPolicyTypeAndStatusOrderByDisplayOrderAsc(

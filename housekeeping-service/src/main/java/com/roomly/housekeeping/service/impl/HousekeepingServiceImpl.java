@@ -2,7 +2,9 @@ package com.roomly.housekeeping.service.impl;
 
 import com.common.messaging.EventType;
 import com.common.security.jwt.UserPrincipal;
+import com.roomly.housekeeping.client.AuthInternalClient;
 import com.roomly.housekeeping.client.RoomInternalClient;
+import com.roomly.housekeeping.client.dto.InternalUserResponse;
 import com.roomly.housekeeping.event.HousekeepingEventPublisher;
 import com.roomly.housekeeping.dto.request.CreateHousekeepingTaskRequest;
 import com.roomly.housekeeping.dto.request.UpdateHousekeepingTaskRequest;
@@ -18,6 +20,7 @@ import com.roomly.housekeeping.service.HousekeepingService;
 import com.roomly.housekeeping.security.HousekeepingAccessGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import feign.FeignException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +35,7 @@ public class HousekeepingServiceImpl implements HousekeepingService {
     private final HousekeepingTaskRepository housekeepingTaskRepository;
     private final HousekeepingTaskMapper housekeepingTaskMapper;
     private final RoomInternalClient roomInternalClient;
+    private final AuthInternalClient authInternalClient;
     private final HousekeepingEventPublisher housekeepingEventPublisher;
     private final HousekeepingAccessGuard accessGuard;
 
@@ -59,6 +63,8 @@ public class HousekeepingServiceImpl implements HousekeepingService {
     private HousekeepingTaskResponse persistNewTask(CreateHousekeepingTaskRequest request, Long hotelId) {
         log.info("[HousekeepingService] Creating task for room unit ID: {} in hotel ID: {}",
                 request.getRoomUnitId(), hotelId);
+
+        validateAssigneeForHotel(request.getAssignedToUserId(), hotelId);
 
         HousekeepingTask task = HousekeepingTask.builder()
                 .roomUnitId(request.getRoomUnitId())
@@ -127,6 +133,8 @@ public class HousekeepingServiceImpl implements HousekeepingService {
             throw new BadRequestException("Only pending tasks can be started");
         }
 
+        validateAssigneeForHotel(resolvedAssignee, task.getHotelId());
+
         task.setStatus(Status.IN_PROGRESS);
         task.setStartedAt(LocalDateTime.now());
         task.setAssignedToUserId(resolvedAssignee);
@@ -183,8 +191,8 @@ public class HousekeepingServiceImpl implements HousekeepingService {
         HousekeepingTask task = getTaskOrThrow(taskId);
         accessGuard.validateTaskScope(task, accessGuard.requireOperationalActor());
 
-        if (task.getStatus() == Status.DONE) {
-            throw new BadRequestException("Done tasks cannot be cancelled");
+        if (task.getStatus() != Status.PENDING) {
+            throw new BadRequestException("Only pending tasks can be cancelled");
         }
 
         task.setStatus(Status.CANCELLED);
@@ -204,6 +212,7 @@ public class HousekeepingServiceImpl implements HousekeepingService {
         }
 
         if (request.getAssignedToUserId() != null) {
+            validateAssigneeForHotel(request.getAssignedToUserId(), task.getHotelId());
             task.setAssignedToUserId(request.getAssignedToUserId());
         }
 
@@ -232,6 +241,38 @@ public class HousekeepingServiceImpl implements HousekeepingService {
             log.warn("[HousekeepingService] Room unit {} belongs to hotel {}, not requested hotel {}",
                     roomUnitId, actualHotelId, expectedHotelId);
             throw new BadRequestException("Room unit does not belong to the task's hotel");
+        }
+    }
+
+    private void validateAssigneeForHotel(Long assigneeUserId, Long taskHotelId) {
+        if (assigneeUserId == null) {
+            return;
+        }
+
+        InternalUserResponse assignee;
+        try {
+            assignee = authInternalClient.getUserById(assigneeUserId);
+        } catch (FeignException.NotFound ex) {
+            throw new BadRequestException("Assigned staff user was not found");
+        } catch (Exception ex) {
+            log.error("[HousekeepingService] Failed to verify assignee {}: {}", assigneeUserId, ex.getMessage());
+            throw new BadRequestException("Unable to verify the assigned staff user right now");
+        }
+
+        if (assignee == null || !assigneeUserId.equals(assignee.getId())) {
+            throw new BadRequestException("Assigned staff user was not found");
+        }
+        if (!"ACTIVE".equalsIgnoreCase(assignee.getStatus())) {
+            throw new BadRequestException("Assigned staff user is not active");
+        }
+        if (!"HOUSEKEEPING".equalsIgnoreCase(assignee.getRole())
+                && !"MAINTENANCE".equalsIgnoreCase(assignee.getRole())) {
+            throw new BadRequestException("Tasks can only be assigned to housekeeping or maintenance staff");
+        }
+        if (taskHotelId == null || !taskHotelId.equals(assignee.getHotelId())) {
+            log.warn("[HousekeepingService] Assignee {} belongs to hotel {}, not task hotel {}",
+                    assigneeUserId, assignee.getHotelId(), taskHotelId);
+            throw new BadRequestException("Assigned staff user does not belong to the task's hotel");
         }
     }
 }

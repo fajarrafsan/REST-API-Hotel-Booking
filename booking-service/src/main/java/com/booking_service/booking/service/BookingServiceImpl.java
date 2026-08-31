@@ -335,21 +335,31 @@ public class BookingServiceImpl implements BookingService {
     @Transactional
     public BookingResponse confirm(Long bookingId, ConfirmBookingRequest request) {
         log.info("[BookingService] Confirming booking ID: {}", bookingId);
-        Booking booking = getBookingOrThrow(bookingId);
+        Booking booking = getBookingForUpdateOrThrow(bookingId);
         validateBookingOwnership(booking);
 
-        if (booking.getStatus() == BookingStatus.CANCELLED || booking.getStatus() == BookingStatus.CHECKED_OUT) {
+        if (booking.getStatus() != BookingStatus.PENDING
+                && booking.getStatus() != BookingStatus.WAITING_PAYMENT
+                && booking.getStatus() != BookingStatus.CONFIRMED) {
             throw new BadRequestException("Booking cannot be confirmed in current status");
         }
 
+        InternalPaymentResponse payment = requirePaidPayment(booking,
+                request == null ? null : request.getPaymentReference());
+        boolean newlyConfirmed = booking.getStatus() != BookingStatus.CONFIRMED;
+
         booking.setStatus(BookingStatus.CONFIRMED);
         booking.setPaymentStatus(PaymentStatus.PAID);
-        booking.setConfirmedAt(LocalDateTime.now());
+        if (booking.getConfirmedAt() == null) {
+            booking.setConfirmedAt(payment.getPaidAt() != null ? payment.getPaidAt() : LocalDateTime.now());
+        }
         booking.setHoldExpiresAt(null);
 
-        Booking saved = bookingRepository.saveAndFlush(booking); // 🌟 FIX: saveAndFlush
+        Booking saved = bookingRepository.saveAndFlush(booking);
         log.info("[BookingService] Booking ID: {} confirmed successfully.", saved.getId());
-        bookingEventPublisher.publish(EventType.BOOKING_CONFIRMED, saved);
+        if (newlyConfirmed) {
+            bookingEventPublisher.publish(EventType.BOOKING_CONFIRMED, saved);
+        }
         return bookingMapper.toResponse(saved, fetchRoomSummaryQuietly(saved.getRoomId()), fetchHotelNameQuietly(saved.getHotelId()));
     }
 
@@ -366,16 +376,17 @@ public class BookingServiceImpl implements BookingService {
     public BookingResponse checkIn(Long bookingId, CheckInRequest request) {
         log.info("[BookingService] Checking in booking ID: {} to room unit ID: {}", bookingId,
                 request.getAssignedRoomUnitId());
-        Booking booking = getBookingOrThrow(bookingId);
+        Booking booking = getBookingForUpdateOrThrow(bookingId);
         validateBookingOwnership(booking);
 
-        if (booking.getStatus() == BookingStatus.NO_SHOW) {
-            throw new BadRequestException("Booking was marked as no-show and cannot be checked in");
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new BadRequestException("Only a confirmed booking can be checked in");
+        }
+        if (booking.getPaymentStatus() != PaymentStatus.PAID) {
+            throw new BadRequestException("Booking payment must be PAID before check-in");
         }
 
-        if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.PENDING) {
-            throw new BadRequestException("Booking cannot be checked in");
-        }
+        requirePaidPayment(booking, null);
 
         LocalDate today = LocalDate.now();
         if (today.isBefore(booking.getCheckInDate()) || !today.isBefore(booking.getCheckOutDate())) {
@@ -405,6 +416,8 @@ public class BookingServiceImpl implements BookingService {
             }
         }
 
+        validateRoomUnitForBooking(booking, request.getAssignedRoomUnitId(), "AVAILABLE");
+
         try {
             roomClient.occupyRoomUnit(request.getAssignedRoomUnitId(), bookingId);
         } catch (Exception e) {
@@ -412,6 +425,7 @@ public class BookingServiceImpl implements BookingService {
                     e.getMessage());
             throw new BadRequestException("Check-in failed. The room system is busy or the assigned unit is invalid.");
         }
+        registerRoomUnitRollback(request.getAssignedRoomUnitId(), "AVAILABLE", "check-in");
 
         booking.setAssignedRoomUnitId(request.getAssignedRoomUnitId());
         booking.setStatus(BookingStatus.CHECKED_IN);
@@ -428,11 +442,30 @@ public class BookingServiceImpl implements BookingService {
     @Transactional
     public BookingResponse checkOut(Long bookingId) {
         log.info("[BookingService] Checking out booking ID: {}", bookingId);
-        Booking booking = getBookingOrThrow(bookingId);
+        Booking booking = getBookingForUpdateOrThrow(bookingId);
         validateBookingOwnership(booking);
 
         if (booking.getStatus() != BookingStatus.CHECKED_IN) {
             throw new BadRequestException("Booking cannot be checked out");
+        }
+
+        Long assignedRoomUnitId = booking.getAssignedRoomUnitId();
+        if (assignedRoomUnitId == null) {
+            throw new BadRequestException("Checked-in booking has no assigned room unit");
+        }
+
+        validateRoomUnitForBooking(booking, assignedRoomUnitId, "OCCUPIED");
+
+        try {
+            log.info("[BookingService] Sending checkout sync to room-service for room unit ID: {}",
+                    assignedRoomUnitId);
+            roomClient.checkoutRoomUnit(assignedRoomUnitId, booking.getId());
+            registerRoomUnitRollback(assignedRoomUnitId, "OCCUPIED", "check-out");
+        } catch (Exception e) {
+            log.error(
+                    "[BookingService] Failed to sync room unit check-out to room-service for unit ID: {}. Error: {}",
+                    assignedRoomUnitId, e.getMessage());
+            throw new BadRequestException("Check-out failed because the assigned room unit could not be released");
         }
 
         booking.setStatus(BookingStatus.CHECKED_OUT);
@@ -456,20 +489,6 @@ public class BookingServiceImpl implements BookingService {
         } catch (Exception e) {
             log.error("[BookingService] Failed to release availability after checkout for booking {}: {}",
                     booking.getBookingCode(), e.getMessage());
-        }
-
-        if (booking.getAssignedRoomUnitId() != null) {
-            try {
-                log.info("[BookingService] Sending checkout sync to room-service for room unit ID: {}",
-                        booking.getAssignedRoomUnitId());
-                roomClient.checkoutRoomUnit(booking.getAssignedRoomUnitId(), booking.getId());
-                log.info("[BookingService] Successfully synced room unit ID: {} checkout to room-service.",
-                        booking.getAssignedRoomUnitId());
-            } catch (Exception e) {
-                log.error(
-                        "[BookingService] Failed to sync room unit check-out to room-service for unit ID: {}. Error: {}",
-                        booking.getAssignedRoomUnitId(), e.getMessage());
-            }
         }
 
         return bookingMapper.toResponse(saved, fetchRoomSummaryQuietly(saved.getRoomId()), fetchHotelNameQuietly(saved.getHotelId()));
@@ -762,6 +781,95 @@ public class BookingServiceImpl implements BookingService {
     private Booking getBookingOrThrow(Long bookingId) {
         return bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
+    }
+
+    private Booking getBookingForUpdateOrThrow(Long bookingId) {
+        return bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
+    }
+
+    private InternalPaymentResponse requirePaidPayment(Booking booking, String paymentReference) {
+        InternalPaymentResponse payment;
+        try {
+            payment = paymentInternalClient.getByBookingId(booking.getId());
+        } catch (FeignException.NotFound | ResourceNotFoundException ex) {
+            throw new BadRequestException("No verified payment exists for this booking");
+        } catch (Exception ex) {
+            log.error("[BookingService] Payment verification failed for booking {}: {}",
+                    booking.getId(), ex.getMessage());
+            throw new BadRequestException("Unable to verify payment right now");
+        }
+
+        if (payment == null || !"PAID".equalsIgnoreCase(payment.getStatus())) {
+            throw new BadRequestException("Booking payment has not been verified as PAID");
+        }
+        if (!Objects.equals(payment.getBookingId(), booking.getId())
+                || !Objects.equals(payment.getBookingCode(), booking.getBookingCode())
+                || !Objects.equals(payment.getUserId(), booking.getUserId())
+                || !Objects.equals(payment.getHotelId(), booking.getHotelId())
+                || !Objects.equals(payment.getRoomId(), booking.getRoomId())) {
+            log.error("[BookingService] Payment {} does not belong to booking {}", payment.getId(), booking.getId());
+            throw new BadRequestException("Verified payment does not match this booking");
+        }
+        if (payment.getAmount() == null || booking.getTotalAmount() == null
+                || payment.getAmount().compareTo(booking.getTotalAmount()) != 0
+                || payment.getCurrency() == null || booking.getCurrency() == null
+                || !payment.getCurrency().equalsIgnoreCase(booking.getCurrency())) {
+            throw new BadRequestException("Verified payment amount or currency does not match this booking");
+        }
+        if (paymentReference != null && !paymentReference.isBlank()
+                && !paymentReference.trim().equalsIgnoreCase(payment.getPaymentCode())) {
+            throw new BadRequestException("Payment reference does not match the verified payment");
+        }
+        return payment;
+    }
+
+    private RoomUnitSummaryResponse validateRoomUnitForBooking(
+            Booking booking,
+            Long roomUnitId,
+            String requiredStatus
+    ) {
+        RoomUnitSummaryResponse unit;
+        try {
+            unit = roomClient.getRoomUnit(roomUnitId);
+        } catch (Exception ex) {
+            log.warn("[BookingService] Failed to validate room unit {} for booking {}: {}",
+                    roomUnitId, booking.getId(), ex.getMessage());
+            throw new BadRequestException("Assigned room unit could not be verified");
+        }
+
+        if (unit == null || !Objects.equals(unit.getId(), roomUnitId)
+                || !Objects.equals(unit.getRoomId(), booking.getRoomId())
+                || !Objects.equals(unit.getHotelId(), booking.getHotelId())) {
+            throw new BadRequestException("Assigned room unit does not belong to this booking's room and hotel");
+        }
+        if (unit.getStatus() == null || !requiredStatus.equalsIgnoreCase(unit.getStatus())) {
+            throw new BadRequestException(
+                    "Assigned room unit must be " + requiredStatus + " (current status: " + unit.getStatus() + ")");
+        }
+        return unit;
+    }
+
+    private void registerRoomUnitRollback(Long roomUnitId, String rollbackStatus, String operation) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != STATUS_ROLLED_BACK) {
+                    return;
+                }
+                try {
+                    roomClient.updateRoomUnitStatus(roomUnitId, rollbackStatus);
+                    log.warn("[BookingService] Compensated room unit {} back to {} after {} rollback",
+                            roomUnitId, rollbackStatus, operation);
+                } catch (Exception ex) {
+                    log.error("[BookingService] Failed to compensate room unit {} after {} rollback: {}",
+                            roomUnitId, operation, ex.getMessage());
+                }
+            }
+        });
     }
 
     private void validateCreateRequest(CreateBookingRequest request) {

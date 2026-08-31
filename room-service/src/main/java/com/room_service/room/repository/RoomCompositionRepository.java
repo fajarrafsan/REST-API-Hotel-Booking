@@ -11,6 +11,8 @@ import com.room_service.room.model.room_composition.RoomAreaType;
 import com.room_service.room.model.room_composition.RoomComposition;
 
 public interface RoomCompositionRepository extends JpaRepository<RoomComposition, Long> {
+    boolean existsByRoom_Id(Long roomId);
+
     List<RoomComposition> findByRoom_IdAndDeletedFalseOrderByAreaTypeAscDisplayOrderAsc(Long roomId);
 
     List<RoomComposition> findByRoom_IdAndAreaTypeAndDeletedFalseOrderByDisplayOrderAsc(Long roomId,

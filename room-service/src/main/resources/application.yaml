@@ -61,6 +61,7 @@ internal:
 app:
   seeder:
     enabled: ${APP_SEEDER_ENABLED:false}
+    availability-days: ${APP_SEEDER_AVAILABILITY_DAYS:365}
     image:
       base-path: ${APP_SEEDER_IMAGE_BASE_PATH:/seed-images}
   cors:

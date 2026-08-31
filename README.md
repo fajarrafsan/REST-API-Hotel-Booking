@@ -247,9 +247,9 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 | `PUT /api/internal/rooms/units/{unitId}/status` | Publishes `ROOM_READY` on → `AVAILABLE` |
 
 **Dev seeders** (`app.seeder.enabled` / `APP_SEEDER_ENABLED`, default `false` locally; Docker Compose sets `true`)
-- Order: `RoomSeeder` → `RoomImageSeeder` → units / amenities / prices / policies (Orders 1–9). Idempotent: skip when the target table is non-empty.
-- **Hotel dependency:** rooms are keyed by names from `hotels` (same 10 names as hotel-service `HotelSeeder`). Compose `room-service` `depends_on: hotel-service` (healthy) so hotels exist first.
-- **Images:** `RoomImageSeeder` stores fixed Unsplash CDN URLs (1–2 per room by room-name tier). No local folder or Cloudinary required for seed.
+- Order: `RoomSeeder` → `RoomImageSeeder` → units / availability / amenities / compositions / prices / policies (Orders 1–9). Seeders fill missing data per hotel or room, so adding catalog entries does not duplicate existing data.
+- **Hotel dependency:** every active hotel receives rooms. The original demo hotels use bespoke catalogs; newly added hotels receive a deterministic Standard/Deluxe/Executive/Family Suite catalog. Compose waits for a healthy `hotel-service` before starting `room-service`.
+- **Images:** `HotelImageSeeder` and `RoomImageSeeder` use frontend assets under `public/images/seed` (hotel-specific thumbnails and two reusable room images per room-name tier), so the demo catalog renders without external hotlinks or Cloudinary.
 
 **Inventory engine (`RoomAvailabilityServiceImpl`)**
 - Model: `available = total − reserved − maintenance − (today: dirty/cleaning)`.

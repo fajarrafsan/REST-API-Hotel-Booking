@@ -2,8 +2,12 @@ package com.room_service.room.seeder;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.annotation.Order;
@@ -24,12 +28,11 @@ import lombok.extern.slf4j.Slf4j;
  * Seeder untuk tabel {@code room_availabilities}.
  *
  * <p>Berjalan setelah {@link RoomUnitSeeder} (@Order 4). Untuk setiap kamar,
- * menghasilkan catatan ketersediaan beberapa hari ke depan ({@code SEED_DAYS})
- * dengan inventaris penuh {@link RoomAvailabilityStatus#AVAILABLE}
- * (reserved/maintenance = 0).</p>
+ * menghasilkan catatan ketersediaan bergulir untuk satu tahun ke depan.
+ * Unit MAINTENANCE/OUT_OF_ORDER tidak dihitung sebagai kamar tersedia.</p>
  *
- * <p>Hanya berjalan jika tabel {@code room_availabilities} masih kosong.
- * Kamar tanpa unit aktif dilewati (logged as warning).</p>
+ * <p>Seeder hanya menambah tanggal yang belum ada. Baris yang sudah dipakai
+ * reservasi tidak pernah ditimpa, sehingga aman dijalankan setiap startup.</p>
  */
 @Component
 @ConditionalOnProperty(name = "app.seeder.enabled", havingValue = "true")
@@ -42,26 +45,31 @@ public class RoomAvailabilitySeeder implements CommandLineRunner {
     private final RoomUnitRepository roomUnitRepository;
     private final RoomRepository roomRepository;
 
+    private static final String AUTO_SEED_NOTE = "Generated from room-unit inventory";
+
     /** Jumlah hari ke depan yang dibuatkan catatan ketersediaan. */
-    private static final int SEED_DAYS = 3;
-    private static final LocalDate START_DATE = LocalDate.now();
+    @Value("${app.seeder.availability-days:365}")
+    private int seedDays;
 
     @Override
     public void run(String... args) {
-        if (roomAvailabilityRepository.count() > 0) {
-            log.info("[Seeder] Room availability already exists, skipping");
-            return;
-        }
-
         List<Room> allRooms = roomRepository.findAll();
         if (allRooms.isEmpty()) {
             log.warn("[Seeder] No rooms found, skipping availability seed");
             return;
         }
 
-        List<RoomAvailability> allRecords = new ArrayList<>();
+        LocalDate startDate = LocalDate.now();
+        LocalDate endDate = startDate.plusDays(Math.max(1, seedDays) - 1L);
+        List<RoomAvailability> recordsToSave = new ArrayList<>();
+        int createdCount = 0;
+        int repairedCount = 0;
 
         for (Room room : allRooms) {
+            if (room.getStatus() == com.room_service.room.model.room.RoomStatus.DELETED) {
+                continue;
+            }
+
             int totalInventory = (int) roomUnitRepository.countByRoom_IdAndStatusNot(
                     room.getId(), RoomUnitStatus.DELETED);
 
@@ -70,23 +78,97 @@ public class RoomAvailabilitySeeder implements CommandLineRunner {
                 continue;
             }
 
-            for (int i = 0; i < SEED_DAYS; i++) {
-                LocalDate date = START_DATE.plusDays(i);
-                allRecords.add(RoomAvailability.builder()
-                        .room(room)
-                        .availabilityDate(date)
-                        .totalInventory(totalInventory)
-                        .availableInventory(totalInventory)
-                        .reservedInventory(0)
-                        .maintenanceInventory(0)
-                        .status(RoomAvailabilityStatus.AVAILABLE)
-                        .notes(null)
-                        .build());
+            int maintenanceInventory = (int) roomUnitRepository.countByRoom_IdAndStatusIn(
+                    room.getId(),
+                    EnumSet.of(RoomUnitStatus.MAINTENANCE, RoomUnitStatus.OUT_OF_ORDER));
+            int availableInventory = Math.max(0, totalInventory - maintenanceInventory);
+            RoomAvailabilityStatus generatedStatus = resolveStatus(
+                    totalInventory, availableInventory, maintenanceInventory);
+
+            Map<LocalDate, RoomAvailability> existingByDate = new HashMap<>();
+            roomAvailabilityRepository
+                    .findByRoom_IdAndAvailabilityDateBetweenOrderByAvailabilityDateAsc(
+                            room.getId(), startDate, endDate)
+                    .forEach(existing -> existingByDate.put(existing.getAvailabilityDate(), existing));
+
+            for (int i = 0; i < Math.max(1, seedDays); i++) {
+                LocalDate date = startDate.plusDays(i);
+                RoomAvailability existing = existingByDate.get(date);
+                if (existing == null) {
+                    recordsToSave.add(RoomAvailability.builder()
+                            .room(room)
+                            .availabilityDate(date)
+                            .totalInventory(totalInventory)
+                            .availableInventory(availableInventory)
+                            .reservedInventory(0)
+                            .maintenanceInventory(maintenanceInventory)
+                            .status(generatedStatus)
+                            .notes(AUTO_SEED_NOTE)
+                            .build());
+                    createdCount++;
+                    continue;
+                }
+
+                if (isSafeGeneratedRow(existing)
+                        && needsRefresh(existing, totalInventory, availableInventory,
+                                maintenanceInventory, generatedStatus)) {
+                    existing.setTotalInventory(totalInventory);
+                    existing.setAvailableInventory(availableInventory);
+                    existing.setMaintenanceInventory(maintenanceInventory);
+                    existing.setStatus(generatedStatus);
+                    existing.setNotes(AUTO_SEED_NOTE);
+                    recordsToSave.add(existing);
+                    repairedCount++;
+                }
             }
         }
 
-        roomAvailabilityRepository.saveAll(allRecords);
-        log.info("[Seeder] Seeded {} availability records for {} rooms ({} days each, all AVAILABLE)",
-                allRecords.size(), allRooms.size(), SEED_DAYS);
+        if (!recordsToSave.isEmpty()) {
+            roomAvailabilityRepository.saveAll(recordsToSave);
+        }
+        log.info("[Seeder] Availability window ready for {} rooms through {} (created={}, repaired={})",
+                allRooms.size(), endDate, createdCount, repairedCount);
+    }
+
+    private boolean isSafeGeneratedRow(RoomAvailability row) {
+        if (row.getReservedInventory() != 0) {
+            return false;
+        }
+        if (AUTO_SEED_NOTE.equals(row.getNotes())) {
+            return true;
+        }
+        // Recognise the old three-day demo seed without touching manual rows
+        // that already carry notes or a non-trivial inventory allocation.
+        return row.getNotes() == null
+                && row.getMaintenanceInventory() == 0
+                && row.getAvailableInventory().equals(row.getTotalInventory());
+    }
+
+    private boolean needsRefresh(
+            RoomAvailability row,
+            int totalInventory,
+            int availableInventory,
+            int maintenanceInventory,
+            RoomAvailabilityStatus status) {
+        return !AUTO_SEED_NOTE.equals(row.getNotes())
+                || row.getTotalInventory() != totalInventory
+                || row.getAvailableInventory() != availableInventory
+                || row.getMaintenanceInventory() != maintenanceInventory
+                || row.getStatus() != status;
+    }
+
+    private RoomAvailabilityStatus resolveStatus(
+            int totalInventory,
+            int availableInventory,
+            int maintenanceInventory) {
+        if (availableInventory <= 0) {
+            return maintenanceInventory >= totalInventory
+                    ? RoomAvailabilityStatus.MAINTENANCE
+                    : RoomAvailabilityStatus.SOLD_OUT;
+        }
+        int limitedThreshold = Math.max(1, (int) Math.ceil(totalInventory * 0.2));
+        return availableInventory <= limitedThreshold
+                ? RoomAvailabilityStatus.LIMITED
+                : RoomAvailabilityStatus.AVAILABLE;
     }
 }

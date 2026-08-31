@@ -18,10 +18,12 @@ import com.hotel_service.common.ApiResponse;
 import com.hotel_service.common.MessageConstants;
 import com.hotel_service.common.ResponseFactory;
 import com.hotel_service.hotel.dto.response.FacilityResponse;
+import com.hotel_service.hotel.dto.response.HotelImageResponse;
 import com.hotel_service.hotel.dto.response.HotelResponse;
 import com.hotel_service.hotel.models.HotelStatus;
 import com.hotel_service.hotel.models.PropertyType;
 import com.hotel_service.hotel.services.inter.HotelFacilityService;
+import com.hotel_service.hotel.services.inter.HotelImageService;
 import com.hotel_service.hotel.services.inter.HotelService;
 
 import lombok.RequiredArgsConstructor;
@@ -35,6 +37,7 @@ public class HotelPublicController {
 
     private final HotelService hotelService;
     private final HotelFacilityService hotelFacilityService;
+    private final HotelImageService hotelImageService;
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<HotelResponse>> getHotelById(@PathVariable Long id) {
@@ -49,6 +52,14 @@ public class HotelPublicController {
         hotelService.getActiveHotelById(hotelId);
         List<FacilityResponse> response = hotelFacilityService.getFacilitiesByHotelId(hotelId);
         return ResponseFactory.ok("Hotel facilities retrieved successfully", response);
+    }
+
+    @GetMapping("/{hotelId}/images")
+    public ResponseEntity<ApiResponse<List<HotelImageResponse>>> getHotelImages(@PathVariable Long hotelId) {
+        log.info("[HotelPublicController] Public images request for hotel ID: {}", hotelId);
+        hotelService.getActiveHotelById(hotelId);
+        List<HotelImageResponse> response = hotelImageService.getImagesByHotelId(hotelId);
+        return ResponseFactory.ok("Hotel images retrieved successfully", response);
     }
 
     @GetMapping

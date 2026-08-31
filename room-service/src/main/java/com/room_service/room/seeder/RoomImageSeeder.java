@@ -21,11 +21,12 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Seeder untuk tabel {@code room_images}.
  *
- * <p>Berjalan setelah {@link RoomSeeder} (@Order 2). Menyimpan 1–2 URL Unsplash
- * per kamar untuk seluruh hotel (selaras {@code HotelSeeder}), tanpa upload
- * Cloudinary atau folder lokal — andal di Docker.</p>
+ * <p>Berjalan setelah {@link RoomSeeder} (@Order 2). Menyimpan dua URL aset
+ * lokal per kamar untuk seluruh hotel (selaras {@code HotelSeeder}). File
+ * berada di frontend {@code public/images/seed/rooms}, sehingga katalog tidak
+ * bergantung pada hotlink atau koneksi internet.</p>
  *
- * <p>Hanya berjalan jika {@code room_images} masih kosong.</p>
+ * <p>Hanya menambah galeri untuk kamar yang belum memiliki gambar.</p>
  */
 @Component
 @ConditionalOnProperty(name = "app.seeder.enabled", havingValue = "true")
@@ -39,41 +40,36 @@ public class RoomImageSeeder implements CommandLineRunner {
 
     private static final Map<String, String[]> TIER_URLS = Map.of(
             "standard", new String[] {
-                    "https://images.unsplash.com/photo-1631049307264-da0ec9d70304",
-                    "https://images.unsplash.com/photo-1611892440504-42a792e24d32"
+                    "/images/seed/rooms/standard-1.jpg",
+                    "/images/seed/rooms/standard-2.jpg"
             },
             "deluxe", new String[] {
-                    "https://images.unsplash.com/photo-1590490360182-c33d57733427",
-                    "https://images.unsplash.com/photo-1566665797739-1674de7a421a"
+                    "/images/seed/rooms/deluxe-1.jpg",
+                    "/images/seed/rooms/deluxe-2.jpg"
             },
             "executive", new String[] {
-                    "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b",
-                    "https://images.unsplash.com/photo-1578683010236-d716f9a3f461"
+                    "/images/seed/rooms/executive-1.jpg",
+                    "/images/seed/rooms/executive-2.jpg"
             },
             "suite", new String[] {
-                    "https://images.unsplash.com/photo-1631049035182-249067d761bd",
-                    "https://images.unsplash.com/photo-1618773928121-c32242e63f39"
+                    "/images/seed/rooms/suite-1.jpg",
+                    "/images/seed/rooms/suite-2.jpg"
             },
             "villa", new String[] {
-                    "https://images.unsplash.com/photo-1582268611958-ebfd161ef9cf",
-                    "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9"
+                    "/images/seed/rooms/villa-1.jpg",
+                    "/images/seed/rooms/villa-2.jpg"
             },
             "apartment", new String[] {
-                    "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688",
-                    "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267"
+                    "/images/seed/rooms/apartment-1.jpg",
+                    "/images/seed/rooms/apartment-2.jpg"
             },
             "default", new String[] {
-                    "https://images.unsplash.com/photo-1566073771259-6a8506099945",
-                    "https://images.unsplash.com/photo-1551882547-ff40c63fe5fa"
+                    "/images/seed/rooms/standard-1.jpg",
+                    "/images/seed/rooms/standard-2.jpg"
             });
 
     @Override
     public void run(String... args) {
-        if (roomImageRepository.count() > 0) {
-            log.info("[Seeder] Room images already exist, skipping");
-            return;
-        }
-
         List<Room> rooms = roomRepository.findAll();
         if (rooms.isEmpty()) {
             log.warn("[Seeder] No rooms found, skipping room image seed");
@@ -82,6 +78,9 @@ public class RoomImageSeeder implements CommandLineRunner {
 
         List<RoomImage> images = new ArrayList<>();
         for (Room room : rooms) {
+            if (roomImageRepository.countByRoom_Id(room.getId()) > 0) {
+                continue;
+            }
             String[] urls = resolveUrls(room.getRoomName());
             for (int i = 0; i < urls.length; i++) {
                 images.add(RoomImage.builder()
@@ -96,8 +95,10 @@ public class RoomImageSeeder implements CommandLineRunner {
             }
         }
 
-        roomImageRepository.saveAll(images);
-        log.info("[Seeder] Seeded {} room images for {} rooms (Unsplash CDN)", images.size(), rooms.size());
+        if (!images.isEmpty()) {
+            roomImageRepository.saveAll(images);
+        }
+        log.info("[Seeder] Seeded {} local room images for {} rooms", images.size(), rooms.size());
     }
 
     private String[] resolveUrls(String roomName) {

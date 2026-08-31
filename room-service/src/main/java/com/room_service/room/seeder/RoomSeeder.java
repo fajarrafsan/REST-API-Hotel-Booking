@@ -23,8 +23,9 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>Berjalan pertama kali (@Order 1) setelah tabel dibentuk oleh Flyway.
  * Mengambil daftar hotel dari tabel {@code hotels} (milik hotel-service,
- * database di-share) lalu membuat kamar untuk setiap hotel berdasarkan
- * nama hotel. Hanya berjalan jika tabel {@code rooms} masih kosong.</p>
+ * database di-share) lalu membuat kamar untuk setiap hotel aktif berdasarkan
+ * nama hotel. Hotel demo lama menggunakan katalog khusus, sedangkan hotel baru
+ * otomatis memperoleh empat tipe kamar generik.</p>
  *
  * <p>Setiap tipe kamar mewakili satu baris {Room} (bukan unit fisik).
  * View type diisi otomatis dari nama kamar melalui {@link #resolveViewType(String)}.</p>
@@ -43,29 +44,32 @@ public class RoomSeeder implements CommandLineRunner {
          */
         @Override
         public void run(String... args) {
-                if (roomRepository.count() > 0) {
-                        log.info("[Seeder] Rooms already exist, skipping");
-                        return;
-                }
-
-                // Ambil semua hotel dari tabel shared milik hotel-service
-                List<Map<String, Object>> hotels = jdbcTemplate.queryForList("SELECT id, name FROM hotels ORDER BY id");
+                // Ambil hotel aktif dari tabel shared milik hotel-service. room-service
+                // menunggu hotel-service sehat di Docker sehingga HotelSeeder selesai lebih dulu.
+                List<Map<String, Object>> hotels = jdbcTemplate.queryForList(
+                                "SELECT id, name, star_rating FROM hotels WHERE status = 'ACTIVE' ORDER BY id");
 
                 for (Map<String, Object> hotel : hotels) {
                         Long hotelId = ((Number) hotel.get("id")).longValue();
                         String hotelName = (String) hotel.get("name");
+                        int starRating = ((Number) hotel.get("star_rating")).intValue();
                         // Pilih template kamar sesuai nama hotel
-                        List<Room> rooms = getRoomsByHotelName(hotelId, hotelName);
+                        List<Room> rooms = getRoomsByHotelName(hotelId, hotelName, starRating).stream()
+                                        .filter(room -> !roomRepository.existsByHotelIdAndRoomNameIgnoreCaseAndStatusNot(
+                                                        hotelId, room.getRoomName(), RoomStatus.DELETED))
+                                        .toList();
                         // Isi viewType berdasarkan pola nama kamar
                         rooms.forEach(r -> r.setViewType(resolveViewType(r.getRoomName())));
-                        roomRepository.saveAll(rooms);
+                        if (!rooms.isEmpty()) {
+                                roomRepository.saveAll(rooms);
+                        }
                         log.info("Seeded {} rooms for {} (ID: {})", rooms.size(), hotelName, hotelId);
                 }
 
-                log.info("Seeded all hotel rooms");
+                log.info("Ensured demo room catalog exists for every known hotel");
         }
 
-        private List<Room> getRoomsByHotelName(Long hotelId, String hotelName) {
+        List<Room> getRoomsByHotelName(Long hotelId, String hotelName, int starRating) {
                 return switch (hotelName) {
                         case "Hotel Mulia Senayan Jakarta" -> muliaRooms(hotelId);
                         case "AYANA Resort Bali" -> ayanaRooms(hotelId);
@@ -77,8 +81,53 @@ public class RoomSeeder implements CommandLineRunner {
                         case "Aston Makassar Hotel & Convention Center" -> astonRooms(hotelId);
                         case "Hotel Indonesia Kempinski Jakarta" -> kempinskiRooms(hotelId);
                         case "Maya Ubud Resort & Spa" -> mayaRooms(hotelId);
-                        default -> List.of();
+                        default -> genericRooms(hotelId, hotelName, starRating);
                 };
+        }
+
+        /**
+         * Katalog fallback untuk hotel yang tidak mempunyai template khusus.
+         * Nama tipe sengaja memakai tipe yang juga dikenali RoomUnitSeeder dan
+         * RoomImageSeeder. Harga diturunkan secara deterministik dari bintang
+         * hotel, bukan dari ID hotel, sehingga hasil seed stabil di semua mesin.
+         */
+        private List<Room> genericRooms(Long hotelId, String hotelName, int starRating) {
+                int normalizedStars = Math.max(1, Math.min(5, starRating));
+                BigDecimal standardPrice = BigDecimal.valueOf(400_000L + (normalizedStars * 200_000L));
+
+                return List.of(
+                                Room.builder()
+                                                .hotelId(hotelId).roomName("Standard Room")
+                                                .description("Kamar nyaman di " + hotelName
+                                                                + " dengan fasilitas esensial untuk perjalanan bisnis maupun liburan")
+                                                .basePrice(standardPrice)
+                                                .capacityAdult(2).capacityChild(1).maxOccupancy(3).totalBeds(1)
+                                                .roomSize(28.0 + normalizedStars).roomSizeUnit("sqm")
+                                                .status(RoomStatus.ACTIVE).build(),
+                                Room.builder()
+                                                .hotelId(hotelId).roomName("Deluxe Room")
+                                                .description("Kamar deluxe luas di " + hotelName
+                                                                + " dengan area duduk dan pemandangan sekitar hotel")
+                                                .basePrice(standardPrice.multiply(new BigDecimal("1.45")))
+                                                .capacityAdult(2).capacityChild(1).maxOccupancy(3).totalBeds(2)
+                                                .roomSize(34.0 + normalizedStars).roomSizeUnit("sqm")
+                                                .status(RoomStatus.ACTIVE).build(),
+                                Room.builder()
+                                                .hotelId(hotelId).roomName("Executive Room")
+                                                .description("Kamar executive di " + hotelName
+                                                                + " dengan ruang kerja dan fasilitas premium")
+                                                .basePrice(standardPrice.multiply(new BigDecimal("2.00")))
+                                                .capacityAdult(2).capacityChild(1).maxOccupancy(3).totalBeds(2)
+                                                .roomSize(40.0 + normalizedStars).roomSizeUnit("sqm")
+                                                .status(RoomStatus.ACTIVE).build(),
+                                Room.builder()
+                                                .hotelId(hotelId).roomName("Family Suite")
+                                                .description("Suite keluarga di " + hotelName
+                                                                + " dengan ruang tamu terpisah untuk pengalaman menginap yang lapang")
+                                                .basePrice(standardPrice.multiply(new BigDecimal("2.80")))
+                                                .capacityAdult(4).capacityChild(2).maxOccupancy(6).totalBeds(3)
+                                                .roomSize(60.0 + (normalizedStars * 2.0)).roomSizeUnit("sqm")
+                                                .status(RoomStatus.ACTIVE).build());
         }
 
         // ==================== HOTEL MULIA SENAYAN ====================

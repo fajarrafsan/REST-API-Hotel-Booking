@@ -20,7 +20,10 @@ import com.roomly.notification.service.NotificationService;
 import com.roomly.notification.service.TemplateRenderer.RenderedMessage;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
@@ -74,9 +77,8 @@ public class InternalNotificationController {
                 .source("internal")
                 .build();
 
-        RenderedMessage override = request.getTitle() == null || request.getMessage() == null
-                ? null
-                : new RenderedMessage(request.getTitle(), request.getMessage());
+        RenderedMessage override = notificationService.resolveManualOverride(
+                request.getTitle(), request.getMessage());
 
         notificationDispatcher.dispatch(event, override);
         log.info("[InternalNotification] Dispatched {} for user {}", request.getEventType(), request.getUserId());
@@ -94,8 +96,21 @@ public class InternalNotificationController {
 
         private ReferenceType referenceType;
         private Long referenceId;
+        @Size(max = 200, message = "title must not exceed 200 characters")
         private String title;
+
+        @Size(max = 8000, message = "message must not exceed 8000 characters")
         private String message;
         private Map<String, Object> variables = new HashMap<>();
+
+        @JsonIgnore
+        @AssertTrue(message = "title and message must both be provided, or both be omitted")
+        public boolean isManualOverrideValid() {
+            if (title == null && message == null) {
+                return true;
+            }
+            return title != null && !title.isBlank()
+                    && message != null && !message.isBlank();
+        }
     }
 }

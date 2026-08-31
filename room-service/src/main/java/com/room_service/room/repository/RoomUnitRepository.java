@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -12,7 +13,13 @@ import org.springframework.data.repository.query.Param;
 import com.room_service.room.model.roomUnit.RoomUnit;
 import com.room_service.room.model.roomUnit.RoomUnitStatus;
 
+import jakarta.persistence.LockModeType;
+
 public interface RoomUnitRepository extends JpaRepository<RoomUnit, Long> {
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("SELECT ru FROM RoomUnit ru JOIN FETCH ru.room WHERE ru.id = :id")
+        Optional<RoomUnit> findByIdForUpdate(@Param("id") Long id);
+
         List<RoomUnit> findByRoom_IdAndStatusNotOrderByRoomNumberAsc(Long roomId, RoomUnitStatus status);
 
         List<RoomUnit> findByRoom_IdOrderByRoomNumberAsc(Long roomId);
@@ -26,6 +33,8 @@ public interface RoomUnitRepository extends JpaRepository<RoomUnit, Long> {
                         Long roomId,
                         String roomNumber,
                         RoomUnitStatus status);
+
+        boolean existsByRoom_IdAndRoomNumberIgnoreCase(Long roomId, String roomNumber);
 
         long countByRoom_IdAndStatusNot(Long roomId, RoomUnitStatus status);
 

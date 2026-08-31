@@ -2,6 +2,7 @@ package com.room_service.room.controller.internal;
 
 import com.room_service.common.ApiResponse;
 import com.room_service.common.ResponseFactory;
+import com.room_service.room.dto.room_unit.RoomUnitResponse;
 import com.room_service.room.model.roomUnit.RoomUnitStatus;
 import com.room_service.room.service.room_unit.RoomUnitService;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,11 @@ import org.springframework.web.bind.annotation.*;
 public class RoomUnitInternalController {
 
     private final RoomUnitService roomUnitService;
+
+    @GetMapping("/{unitId}")
+    public ResponseEntity<RoomUnitResponse> getUnit(@PathVariable Long unitId) {
+        return ResponseEntity.ok(roomUnitService.getUnitById(unitId));
+    }
 
     @GetMapping("/{unitId}/hotel-id")
     public ResponseEntity<Long> getUnitHotelId(@PathVariable Long unitId) {

@@ -28,7 +28,8 @@ import lombok.extern.slf4j.Slf4j;
  * jumlah tempat tidur. Suite/Villa/Cottage mendapat ekstra living room,
  * bathtub, dan balcony.</p>
  *
- * <p>Hanya berjalan jika tabel {@code room_compositions} masih kosong.</p>
+ * <p>Menambah komposisi hanya untuk kamar yang belum memiliki data komposisi,
+ * sehingga aman dijalankan ulang ketika hotel dan kamar baru ditambahkan.</p>
  */
 @Component
 @ConditionalOnProperty(name = "app.seeder.enabled", havingValue = "true")
@@ -46,11 +47,6 @@ public class RoomCompositionSeeder implements CommandLineRunner {
      */
     @Override
     public void run(String... args) {
-        if (roomCompositionRepository.count() > 0) {
-            log.info("[Seeder] Room compositions already exist, skipping");
-            return;
-        }
-
         List<Map<String, Object>> roomRows = jdbcTemplate.queryForList(
                 "SELECT id, room_name, capacity_adult, total_beds FROM rooms ORDER BY hotel_id, id");
 
@@ -60,11 +56,16 @@ public class RoomCompositionSeeder implements CommandLineRunner {
         }
 
         List<RoomComposition> allCompositions = new ArrayList<>();
+        int seededRooms = 0;
 
         for (Map<String, Object> row : roomRows) {
             Long roomId = ((Number) row.get("id")).longValue();
             String roomName = (String) row.get("room_name");
             int totalBeds = ((Number) row.get("total_beds")).intValue();
+
+            if (roomCompositionRepository.existsByRoom_Id(roomId)) {
+                continue;
+            }
 
             Room room = roomRepository.findById(roomId).orElse(null);
             if (room == null) {
@@ -72,11 +73,12 @@ public class RoomCompositionSeeder implements CommandLineRunner {
             }
 
             allCompositions.addAll(buildCompositions(room, roomName, totalBeds));
+            seededRooms++;
         }
 
         roomCompositionRepository.saveAll(allCompositions);
-        log.info("[Seeder] Seeded {} room compositions across {} rooms",
-                allCompositions.size(), roomRows.size());
+        log.info("[Seeder] Seeded {} room compositions for {} new rooms",
+                allCompositions.size(), seededRooms);
     }
 
     /**

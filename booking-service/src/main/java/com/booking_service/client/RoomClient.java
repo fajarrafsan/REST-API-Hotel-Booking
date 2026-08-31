@@ -37,6 +37,9 @@ public interface RoomClient {
         @GetMapping("/internal/rooms/{roomId}/policies/refund")
         ApiResponse<RefundPolicyResponse> getRefundPolicy(@PathVariable("roomId") Long roomId);
 
+        @GetMapping("/internal/rooms/units/{roomUnitId}")
+        RoomUnitSummaryResponse getRoomUnit(@PathVariable("roomUnitId") Long roomUnitId);
+
         @PostMapping("/internal/rooms/units/{roomUnitId}/occupy")
         ApiResponse<Void> occupyRoomUnit(
                         @PathVariable("roomUnitId") Long roomUnitId,
@@ -46,4 +49,9 @@ public interface RoomClient {
         ApiResponse<Void> checkoutRoomUnit(
                         @PathVariable("roomUnitId") Long roomUnitId,
                         @RequestParam(value = "bookingId", required = false) Long bookingId);
+
+        @PutMapping("/internal/rooms/units/{roomUnitId}/status")
+        ApiResponse<Void> updateRoomUnitStatus(
+                        @PathVariable("roomUnitId") Long roomUnitId,
+                        @RequestParam("status") String status);
 }
