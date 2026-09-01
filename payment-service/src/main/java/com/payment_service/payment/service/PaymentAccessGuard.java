@@ -32,11 +32,11 @@ public class PaymentAccessGuard {
         return principal;
     }
 
-    public void requireStaffActor(String action) {
+    public UserPrincipal requireStaffActor(String action) {
         UserPrincipal principal = requireAuthenticatedPrincipal();
         String role = principal.getRole();
         if ("ADMIN".equalsIgnoreCase(role) || "RECEPTIONIST".equalsIgnoreCase(role)) {
-            return;
+            return principal;
         }
         throw new AccessDeniedException("Only staff can " + action);
     }
@@ -46,11 +46,21 @@ public class PaymentAccessGuard {
     }
 
     public void validatePaymentOwnership(Payment payment, UserPrincipal principal) {
-        if ("CUSTOMER".equalsIgnoreCase(principal.getRole())
-                && !payment.getUserId().equals(principal.getUserId())) {
+        String role = principal.getRole() == null ? "" : principal.getRole().trim().toUpperCase();
+        boolean allowed = switch (role) {
+            case "ADMIN" -> true;
+            case "RECEPTIONIST" -> principal.getHotelId() != null
+                    && principal.getHotelId().equals(payment.getHotelId());
+            case "CUSTOMER" -> principal.getUserId() != null
+                    && principal.getUserId().equals(payment.getUserId());
+            default -> false;
+        };
+
+        if (!allowed) {
             log.warn(
-                    "[PaymentService] Security Alert: User ID {} (CUSTOMER) attempted unauthorized access to Payment ID {} owned by User ID {}",
-                    principal.getUserId(), payment.getId(), payment.getUserId());
+                    "[PaymentService] Denied userId={} role={} hotelId={} access to paymentId={} ownerId={} hotelId={}",
+                    principal.getUserId(), role, principal.getHotelId(), payment.getId(), payment.getUserId(),
+                    payment.getHotelId());
             throw new AccessDeniedException("You are not authorized to access this payment");
         }
     }

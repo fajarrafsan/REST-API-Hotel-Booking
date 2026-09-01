@@ -113,3 +113,10 @@ management:
         rabbit:
             # Keep enabled when events are on; hotel depends on common's AMQP auto-config.
             enabled: ${MANAGEMENT_HEALTH_RABBIT_ENABLED:true}
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operationsSorter: method
+    tagsSorter: alpha

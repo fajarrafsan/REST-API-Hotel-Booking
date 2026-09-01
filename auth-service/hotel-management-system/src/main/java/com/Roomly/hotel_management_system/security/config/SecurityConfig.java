@@ -37,6 +37,7 @@ public class SecurityConfig {
         private final JwtAuthenticationFilter jwtAuthenticationFilter;
         private final CustomUserDetailsService customUserDetailsService;
         private final CustomAuthenticationEntryPoint authenticationEntryPoint;
+        private final CustomAccessDeniedHandler accessDeniedHandler;
         private final RateLimitFilter rateLimitFilter;
         private final InternalTokenFilter internalTokenFilter;
 
@@ -86,6 +87,7 @@ public class SecurityConfig {
                                                                 "/api/auth/**",
                                                                 "/actuator/**",
                                                                 "/swagger-ui/**",
+                                                                "/v3/api-docs",
                                                                 "/v3/api-docs/**",
                                                                 "/swagger-ui.html",
                                                                 "/error")
@@ -98,7 +100,8 @@ public class SecurityConfig {
                                 .addFilterBefore(internalTokenFilter, JwtAuthenticationFilter.class)
                                 .addFilterAfter(rateLimitFilter, JwtAuthenticationFilter.class)
                                 .exceptionHandling(ex -> ex
-                                                .authenticationEntryPoint(authenticationEntryPoint));
+                                                .authenticationEntryPoint(authenticationEntryPoint)
+                                .accessDeniedHandler(accessDeniedHandler));
 
                 log.info("[Security] Security Filter Chain configuration built successfully.");
                 return http.build();

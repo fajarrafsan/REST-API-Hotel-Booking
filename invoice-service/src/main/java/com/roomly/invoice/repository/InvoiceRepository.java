@@ -14,34 +14,34 @@ import com.roomly.invoice.model.InvoiceStatus;
 
 public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
-    Optional<Invoice> findByInvoiceNumber(String invoiceNumber);
+        Optional<Invoice> findByInvoiceNumber(String invoiceNumber);
 
-    Optional<Invoice> findByBookingId(Long bookingId);
+        Optional<Invoice> findByBookingId(Long bookingId);
 
-    Optional<Invoice> findByPaymentId(Long paymentId);
+        Optional<Invoice> findByPaymentId(Long paymentId);
 
-    boolean existsByBookingId(Long bookingId);
+        boolean existsByBookingId(Long bookingId);
 
-    Page<Invoice> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
+        Page<Invoice> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
-    @Query("""
+        @Query("""
             SELECT i FROM Invoice i
-            WHERE (:status IS NULL OR i.status = :status)
+            WHERE (cast(:status as string) IS NULL OR i.status = :status)
               AND (:hotelId IS NULL OR i.hotelId = :hotelId)
               AND (:userId IS NULL OR i.userId = :userId)
-              AND (:bookingCode IS NULL OR LOWER(i.bookingCode) LIKE LOWER(CONCAT('%', :bookingCode, '%')))
-              AND (:invoiceNumber IS NULL OR LOWER(i.invoiceNumber) LIKE LOWER(CONCAT('%', :invoiceNumber, '%')))
-              AND (:fromDate IS NULL OR i.invoiceDate >= :fromDate)
-              AND (:toDate IS NULL OR i.invoiceDate <= :toDate)
+              AND (cast(:bookingCode as string) IS NULL OR LOWER(i.bookingCode) LIKE LOWER(CONCAT('%', cast(:bookingCode as string), '%')))
+              AND (cast(:invoiceNumber as string) IS NULL OR LOWER(i.invoiceNumber) LIKE LOWER(CONCAT('%', cast(:invoiceNumber as string), '%')))
+              AND (cast(:fromDate as string) IS NULL OR i.invoiceDate >= :fromDate)
+              AND (cast(:toDate as string) IS NULL OR i.invoiceDate <= :toDate)
             ORDER BY i.createdAt DESC
             """)
-    Page<Invoice> search(
-            @Param("status") InvoiceStatus status,
-            @Param("hotelId") Long hotelId,
-            @Param("userId") Long userId,
-            @Param("bookingCode") String bookingCode,
-            @Param("invoiceNumber") String invoiceNumber,
-            @Param("fromDate") LocalDate fromDate,
-            @Param("toDate") LocalDate toDate,
-            Pageable pageable);
+        Page<Invoice> search(
+                        @Param("status") InvoiceStatus status,
+                        @Param("hotelId") Long hotelId,
+                        @Param("userId") Long userId,
+                        @Param("bookingCode") String bookingCode,
+                        @Param("invoiceNumber") String invoiceNumber,
+                        @Param("fromDate") LocalDate fromDate,
+                        @Param("toDate") LocalDate toDate,
+                        Pageable pageable);
 }

@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.common.exception.ApiErrorResponse;
@@ -54,6 +55,23 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(buildErrorResponse(HttpStatus.FORBIDDEN, "You are not allowed to access this resource", null,
                         request));
+    }
+
+    /**
+     * A path variable that is not a number (a typo, or a client hitting
+     * /api/bookings/my instead of /me) used to surface as a 500 through the
+     * generic handler, which reads as a broken service instead of a bad URL.
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiErrorResponse> handleTypeMismatch(
+                    MethodArgumentTypeMismatchException ex,
+                    HttpServletRequest request) {
+            return ResponseEntity.badRequest()
+                            .body(buildErrorResponse(
+                                            HttpStatus.BAD_REQUEST,
+                                            "Invalid value for '" + ex.getName() + "' in the request path or query",
+                                            null,
+                                            request));
     }
 
     @ExceptionHandler(Exception.class)

@@ -14,6 +14,7 @@ import com.room_service.exception.ResourceNotFoundException;
 import com.room_service.redis.RoomRedisService;
 import com.room_service.room.dto.room_unit.BulkCreateRoomUnitRequest;
 import com.room_service.room.dto.room_unit.CreateRoomUnitRequest;
+import com.room_service.room.dto.room_unit.RoomInventorySummaryResponse;
 import com.room_service.room.dto.room_unit.RoomUnitResponse;
 import com.room_service.room.dto.room_unit.UpdateRoomUnitRequest;
 import com.room_service.room.mapper.RoomUnitMapper;
@@ -125,6 +126,46 @@ public class RoomUnitServiceImpl implements RoomUnitService {
     }
 
     @Override
+    public RoomUnitResponse getUnitById(Long unitId) {
+        RoomUnit unit = getValidRoomUnit(unitId);
+        return roomUnitMapper.toResponse(unit, unit.getRoom().getId(), unit.getRoom().getRoomName());
+    }
+
+    @Override
+    public Long getHotelIdByUnitId(Long unitId) {
+        return getValidRoomUnit(unitId).getRoom().getHotelId();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RoomInventorySummaryResponse getInventorySummary() {
+        log.info("[RoomUnitService] Building system-wide room-unit inventory summary");
+
+        long totalUnits = roomUnitRepository.countByStatusNot(RoomUnitStatus.DELETED);
+        long availableUnits = roomUnitRepository.countByStatusIn(List.of(RoomUnitStatus.AVAILABLE));
+        long occupiedUnits = roomUnitRepository.countByStatusIn(List.of(RoomUnitStatus.OCCUPIED));
+        long reservedUnits = roomUnitRepository.countByStatusIn(List.of(RoomUnitStatus.RESERVED));
+        long outOfServiceUnits = roomUnitRepository.countByStatusIn(
+                List.of(RoomUnitStatus.MAINTENANCE, RoomUnitStatus.OUT_OF_ORDER));
+        long housekeepingUnits = roomUnitRepository.countByStatusIn(
+                List.of(RoomUnitStatus.DIRTY, RoomUnitStatus.CLEANING));
+        long roomTypesWithUnits = roomUnitRepository.countDistinctRoomsWithUnits(RoomUnitStatus.DELETED);
+
+        log.info("[RoomUnitService] Inventory summary: total={}, available={}, occupied={}, outOfService={}",
+                totalUnits, availableUnits, occupiedUnits, outOfServiceUnits);
+
+        return RoomInventorySummaryResponse.builder()
+                .totalUnits(totalUnits)
+                .availableUnits(availableUnits)
+                .occupiedUnits(occupiedUnits)
+                .reservedUnits(reservedUnits)
+                .outOfServiceUnits(outOfServiceUnits)
+                .housekeepingUnits(housekeepingUnits)
+                .roomTypesWithUnits(roomTypesWithUnits)
+                .build();
+    }
+
+    @Override
     @Transactional
     public RoomUnitResponse updateUnit(Long unitId, UpdateRoomUnitRequest request) {
         log.info("[RoomUnitService] Starting update for room unit ID: {}", unitId);
@@ -180,8 +221,13 @@ public class RoomUnitServiceImpl implements RoomUnitService {
     public void markAsOccupied(Long roomUnitId) {
         log.info("[RoomUnitService] Starting to mark room unit ID: {} as OCCUPIED", roomUnitId);
 
-        RoomUnit unit = getValidRoomUnit(roomUnitId);
+        RoomUnit unit = getValidRoomUnitForUpdate(roomUnitId);
         Long roomId = unit.getRoom().getId();
+
+        if (unit.getStatus() != RoomUnitStatus.AVAILABLE) {
+            throw new BadRequestException(
+                    "Room unit is not available for check-in (current status: " + unit.getStatus() + ")");
+        }
 
         unit.setStatus(RoomUnitStatus.OCCUPIED);
 
@@ -199,9 +245,14 @@ public class RoomUnitServiceImpl implements RoomUnitService {
     public void checkoutRoomUnit(Long roomUnitId, Long bookingId) {
         log.info("[RoomUnitService] Starting checkout for room unit ID: {}, booking ID: {}", roomUnitId, bookingId);
 
-        RoomUnit unit = getValidRoomUnit(roomUnitId);
+        RoomUnit unit = getValidRoomUnitForUpdate(roomUnitId);
         Long roomId = unit.getRoom().getId();
         Long hotelId = unit.getRoom().getHotelId();
+
+        if (unit.getStatus() != RoomUnitStatus.OCCUPIED) {
+            throw new BadRequestException(
+                    "Only an occupied room unit can be checked out (current status: " + unit.getStatus() + ")");
+        }
 
         unit.setStatus(RoomUnitStatus.DIRTY);
 
@@ -271,6 +322,20 @@ public class RoomUnitServiceImpl implements RoomUnitService {
 
     private RoomUnit getValidRoomUnit(Long unitId) {
         RoomUnit unit = roomUnitRepository.findById(unitId)
+                .orElseThrow(() -> {
+                    log.warn("[RoomUnitService] Operation failed: Room unit not found with ID: {}", unitId);
+                    return new ResourceNotFoundException("Room unit not found with id: " + unitId);
+                });
+
+        if (unit.getStatus() == RoomUnitStatus.DELETED) {
+            log.warn("[RoomUnitService] Operation failed: Attempted to modify a DELETED room unit ID: {}", unitId);
+            throw new ResourceNotFoundException("Room unit not found with id: " + unitId);
+        }
+        return unit;
+    }
+
+    private RoomUnit getValidRoomUnitForUpdate(Long unitId) {
+        RoomUnit unit = roomUnitRepository.findByIdForUpdate(unitId)
                 .orElseThrow(() -> {
                     log.warn("[RoomUnitService] Operation failed: Room unit not found with ID: {}", unitId);
                     return new ResourceNotFoundException("Room unit not found with id: " + unitId);

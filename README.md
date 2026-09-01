@@ -208,18 +208,27 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 
 | Method | Path | Access |
 |---|---|---|
-| `POST` `PUT` `GET` `DELETE` | `/api/admin/hotels[/{id}]` | ADMIN (soft delete) |
+| `POST` `PUT` `GET` `DELETE` | `/api/admin/hotels[/{id}]` (+ list `?propertyType=`) | ADMIN (soft delete) |
 | `POST` `GET` `PATCH` `DELETE` | `/api/admin/hotels/{hotelId}/images[/{imageId}]` + `/…/primary` | ADMIN |
 | `POST` `DELETE` `GET` | `/api/admin/hotels/{hotelId}/facilities[/{facilityId}]` | ADMIN |
 | `GET` `POST` `PATCH` `DELETE` | `/api/admin/facilities[/{id}]` | ADMIN |
-| `GET` | `/api/hotels?keyword=&city=&status=&page=&size=` | **public** (forces `ACTIVE`) |
+| `GET` | `/api/hotels?keyword=&city=&propertyType=&page=&size=` | **public** (forces `ACTIVE`; `propertyType` = `HOTEL`/`VILLA`/`APARTMENT`) |
+| `GET` | `/api/hotels/{id}` | **public** (`ACTIVE` only; others → 404) |
+| `GET` | `/api/hotels/{hotelId}/facilities` | **public** (hotel `ACTIVE`; facility list ACTIVE-only) |
+| `GET` | `/api/facilities` | **public** (facility catalog, ACTIVE-only) |
+| `GET` | `/api/wishlists` | JWT (current user's wishlist) |
+| `POST` | `/api/wishlists/{hotelId}` | JWT (add; hotel must be `ACTIVE`; idempotent) |
+| `DELETE` | `/api/wishlists/{hotelId}` | JWT |
+| `GET` | `/api/wishlists/{hotelId}/status` | JWT (`{hotelId, wishlisted}`) |
 | `GET` | `/api/internal/hotels/{id}` | internal (Redis-cached `HotelSummaryResponse`) |
 
 **Notable internals**
 - `HotelSpecification` keyword search: `LOWER(name) LIKE %kw% OR city OR address` + city/status filters.
+- Wishlist stored in `hotel_wishlists` (`user_id` + `hotel_id` unique); list hides non-`ACTIVE` hotels.
 - Redis cache (`hotel:id:` 10m, `hotel:search:` 5m) evicted via `TransactionSynchronization.afterCommit`.
 - Cloudinary upload + SHA-256 **file-hash dedup** + local `/uploads/**` fallback, max 5 MB × 10 images.
-- Enums: `HotelStatus (ACTIVE, INACTIVE, UNDER_MAINTENANCE, DELETED)` · `FacilityCategory (GENERAL, INTERNET, FOOD, FITNESS, WELLNESS, RECREATION, BUSINESS, TRANSPORTATION, ACCESSIBILITY, FAMILY, SECURITY, DINING)`.
+- Enums: `HotelStatus (ACTIVE, INACTIVE, UNDER_MAINTENANCE, DELETED)` · `PropertyType (HOTEL, VILLA, APARTMENT)` · `FacilityCategory (GENERAL, INTERNET, FOOD, FITNESS, WELLNESS, RECREATION, BUSINESS, TRANSPORTATION, ACCESSIBILITY, FAMILY, SECURITY, DINING)`.
+- `propertyType` on `hotels` (default `HOTEL`); admin create/update + public/admin list filter via `?propertyType=`.
 
 ### 🛏️ room-service — Catalog, Pricing & Inventory Engine
 **Endpoints (admin `/api/admin`, public `GET /api/rooms*`, internal `/api/internal`)** — rooms, units (incl. `bulk`), prices, policies, images, compositions, availabilities (incl. `bulk`), amenities.
@@ -234,7 +243,13 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 | `GET /api/rooms/{roomId}/policies/grouped` | Policies grouped by type |
 | `POST /api/internal/rooms/{roomId}/availability/reserve` · `/release` | **Pessimistic-locked inventory reserve/release** |
 | `GET /api/internal/rooms/{roomId}/policies/refund` | Refund policy snapshot for booking-service |
+| `POST /api/internal/rooms/units/{unitId}/occupy` · `/checkout` | Internal booking lifecycle hooks; avoids granting room-admin access to front-desk users |
 | `PUT /api/internal/rooms/units/{unitId}/status` | Publishes `ROOM_READY` on → `AVAILABLE` |
+
+**Dev seeders** (`app.seeder.enabled` / `APP_SEEDER_ENABLED`, default `false` locally; Docker Compose sets `true`)
+- Order: `RoomSeeder` → `RoomImageSeeder` → units / availability / amenities / compositions / prices / policies (Orders 1–9). Seeders fill missing data per hotel or room, so adding catalog entries does not duplicate existing data.
+- **Hotel dependency:** every active hotel receives rooms. The original demo hotels use bespoke catalogs; newly added hotels receive a deterministic Standard/Deluxe/Executive/Family Suite catalog. Compose waits for a healthy `hotel-service` before starting `room-service`.
+- **Images:** `HotelImageSeeder` and `RoomImageSeeder` use frontend assets under `public/images/seed` (hotel-specific thumbnails and two reusable room images per room-name tier), so the demo catalog renders without external hotlinks or Cloudinary.
 
 **Inventory engine (`RoomAvailabilityServiceImpl`)**
 - Model: `available = total − reserved − maintenance − (today: dirty/cleaning)`.
@@ -251,9 +266,9 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 |---|---|---|---|
 | `POST` | `/api/bookings` | JWT | Creates booking; validates capacity, availability, prices; **reserves inventory** |
 | `GET` | `/api/bookings/{id}` · `/code/{code}` | JWT (owner/ADMIN) | Ownership-enforced |
-| `POST` | `/api/admin/bookings/{id}/confirm` | staff | Sets `CONFIRMED`+`PAID` |
-| `POST` | `/api/admin/bookings/{id}/check-in` | staff | Rejects **before date** & **before hotel check-in time** |
-| `POST` | `/api/admin/bookings/{id}/check-out` | staff | Releases availability + syncs unit check-out |
+| `POST` | `/api/admin/bookings/{id}/confirm` | ADMIN/RECEPTIONIST | Sets `CONFIRMED`+`PAID` |
+| `POST` | `/api/admin/bookings/{id}/check-in` | ADMIN/RECEPTIONIST | Rejects **before date** & **before hotel check-in time** |
+| `POST` | `/api/admin/bookings/{id}/check-out` | ADMIN/RECEPTIONIST | Releases availability + syncs unit check-out |
 | `POST` | `/api/bookings/{bookingId}/cancel` | JWT | **Full cancellation workflow** |
 | `GET` | `/api/bookings/{bookingId}/cancellation` | JWT | Cancellation record |
 | `GET` | `/api/admin/cancellations?status=` | ADMIN | List cancellations |
@@ -270,7 +285,9 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 
 **Schedulers**
 - `cancelExpiredBookings` (60 s) — releases inventory + `BOOKING_EXPIRED` for expired `PENDING` holds (15 min default).
+- `BookingNoShowScheduler` (cron `booking.noshow.cron`, default `0 15 0 * * *`) — `CONFIRMED` bookings with `checkOutDate < today` → `NO_SHOW`, release inventory, audit `NO_SHOW_CANCELLED` (no auto-refund), publish `BOOKING_NO_SHOW`.
 - `BookingReminderScheduler` — check-in reminder (daily 09:00, cron `0 0 9 * * *`), check-out reminder (07:00).
+- Check-in only allowed for `CONFIRMED`/`PENDING` while `checkInDate <= today < checkOutDate` (rejects `NO_SHOW` and late stays).
 
 ### 💳 payment-service — Midtrans Money Engine
 **Endpoints**
@@ -281,15 +298,16 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 | `GET` | `/api/payments/{id}` · `/booking/{bookingId}` | JWT (owner) | |
 | `POST` | `/api/payments/webhook` | public | **HMAC SHA-512 verified**; `PROCESSED` / `INVALID_SIGNATURE` / `IGNORED` / `ERROR` ack |
 | `POST` | `/api/payments/{id}/cancel` | JWT | Cancels Midtrans tx (PAID must use refund) |
-| `POST` | `/api/payments/{id}/refund` | staff | Midtrans refund |
+| `POST` | `/api/payments/{id}/refund` | staff | Midtrans refund; booking must be `CANCELLED`/`EXPIRED`/`NO_SHOW` unless ADMIN `{force:true, reason}` |
 | `GET` | `/api/admin/payments?status=` | ADMIN | Search |
 | `POST` | `/api/admin/payments/{id}/expire` | ADMIN | Manual expire |
 | `GET` | `/api/internal/payments/{id}` · `/by-booking/{bookingId}` | internal | Lookups |
-| `POST` | `/api/internal/payments/{id}/cancel` · `/refund` | internal | Money actions for booking-service |
+| `POST` | `/api/internal/payments/{id}/cancel` · `/refund` | internal | Money actions for booking-service (no booking-status guard) |
 
 **Notable internals**
 - `PaymentStatus (UNPAID, PENDING, PAID, FAILED, EXPIRED, REFUNDED, CANCELLED)`; terminal statuses ignore webhook retries (`findByIdForUpdate` row lock).
 - Status mapping: `settlement/capture→PAID`, `expire→EXPIRED`, `cancel/deny→CANCELLED`, `refund/partial_refund→REFUNDED`.
+- Staff refund guard: active bookings are rejected; booking-cancel internal refund skips the guard (sync then sets `CANCELLED`).
 - Webhook idempotency + **event suppression** when the booking is already cancelled (checks booking-service).
 - Full `payment_events` audit trail (`from_status → to_status`, raw payload).
 - `BookingPaymentSyncService` pushes status back to booking-service; `hydrateRequestFromBooking` **rejects any amount/currency/user mismatch** — booking-service is the money source of truth.
@@ -318,11 +336,11 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 
 | Method | Path | Access |
 |---|---|---|
-| `POST` | `/api/admin/housekeeping/tasks` | ADMIN/STAFF |
-| `GET` | `/api/admin/housekeeping/room-units/{id}/tasks` · `/tasks/pending` | ADMIN/STAFF |
-| `PATCH` | `/api/admin/housekeeping/tasks/{id}/start?assignedToUserId=` | ADMIN/STAFF |
-| `PATCH` | `/api/admin/housekeeping/tasks/{id}/complete` · `/cancel` | ADMIN/STAFF |
-| `PUT` | `/api/admin/housekeeping/tasks/{id}` | ADMIN/STAFF |
+| `GET` | `/api/admin/housekeeping/tasks?status=&hotelId=&assignedToUserId=` | ADMIN/RECEPTIONIST/HOUSEKEEPING/MAINTENANCE |
+| `GET` | `/api/admin/housekeeping/room-units/{id}/tasks` · `/tasks/pending` | ADMIN/RECEPTIONIST/HOUSEKEEPING/MAINTENANCE |
+| `POST` | `/api/admin/housekeeping/tasks` | ADMIN/RECEPTIONIST |
+| `PATCH` | `/api/admin/housekeeping/tasks/{id}` · `/api/admin/housekeeping/tasks/{id}/cancel` | ADMIN/RECEPTIONIST |
+| `PATCH` | `/api/admin/housekeeping/tasks/{id}/start?assignedToUserId=` · `/api/admin/housekeeping/tasks/{id}/complete` | ADMIN/HOUSEKEEPING/MAINTENANCE |
 | `POST` | `/api/internal/housekeeping/tasks` | internal (room check-out hook) |
 
 **Notable internals**
@@ -375,6 +393,7 @@ Every publisher emits a typed `DomainEvent` (`eventId`, `eventType`, `occurredAt
 | `BOOKING_CONFIRMED` | `booking.confirmed` | booking-service |
 | `BOOKING_CANCELLED` | `booking.cancelled` | booking-service |
 | `BOOKING_EXPIRED` | `booking.expired` | booking-service |
+| `BOOKING_NO_SHOW` | `booking.noshow` | booking-service (no-show scheduler) |
 | `PAYMENT_CREATED` | `payment.created` | payment-service |
 | `PAYMENT_SUCCESS` | `payment.success` | payment-service → **invoice-service** |
 | `PAYMENT_FAILED` | `payment.failed` | payment-service |
@@ -481,6 +500,7 @@ curl "http://localhost:8080/room-service/api/rooms?hotelId=1&minCapacity=2&maxPr
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Bootstrap admin | `admin@roomly.com` / `Admin@123` |
 | `APP_CORS_ALLOWED_ORIGIN` | Allowed frontend origin | `http://localhost:5173` |
 | `APP_COOKIE_SECURE` / `_SAME_SITE` | Cookie flags | `false` / `Lax` |
+| `APP_SEEDER_ENABLED` | room-service catalog seeders (rooms, Unsplash images, units, …) | `false` (Compose: `true`) |
 | `INVOICE_NUMBER_PREFIX` / `_PADDING` | Invoice number format | — |
 
 Copy `.env.example` → `.env` and fill in the secrets before `docker compose up`.

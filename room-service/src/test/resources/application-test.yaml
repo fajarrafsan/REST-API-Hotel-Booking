@@ -6,12 +6,18 @@ spring:
         password:
     jpa:
         hibernate:
-            ddl-auto: none
+            # Flyway is off under H2 (below), so the entity model builds the
+            # schema for tests instead.
+            ddl-auto: create-drop
         properties:
             hibernate:
                 dialect: org.hibernate.dialect.H2Dialect
     flyway:
-        enabled: true
+        # The production migrations are PostgreSQL-specific — V1 creates a
+        # partial unique index (`... WHERE status != 'DELETED'`) that H2 cannot
+        # parse even in PostgreSQL mode. Running them here only proved that H2
+        # is not PostgreSQL, so the context test uses the JPA schema instead.
+        enabled: false
     cloud:
         discovery:
             client:

@@ -1,6 +1,10 @@
 server:
     port: 8080
 
+app:
+    cors:
+        allowed-origin: ${APP_CORS_ALLOWED_ORIGIN:http://localhost:5173}
+
 spring:
     application:
         name: gateway
@@ -12,6 +16,9 @@ spring:
                         locator:
                             enabled: true
                             lower-case-service-id: true
+                    # Downstream services also emit CORS; keep a single ACAO header for the browser.
+                    default-filters:
+                        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
 
 eureka:
     client:
@@ -29,3 +36,33 @@ gateway:
         enabled: true
         max-requests: 1000
         window-seconds: 60
+
+springdoc:
+    api-docs:
+        enabled: true
+        path: /v3/api-docs
+    swagger-ui:
+        path: /swagger-ui.html
+        tagsSorter: alpha
+        operationsSorter: method
+        # Aggregate each service OpenAPI via Eureka discovery-locator routes.
+        urls:
+            - name: auth-service
+              url: /auth-service/v3/api-docs
+            - name: hotel-service
+              url: /hotel-service/v3/api-docs
+            - name: room-service
+              url: /room-service/v3/api-docs
+            - name: booking-service
+              url: /booking-service/v3/api-docs
+            - name: payment-service
+              url: /payment-service/v3/api-docs
+            - name: notification-service
+              url: /notification-service/v3/api-docs
+            - name: housekeeping-service
+              url: /housekeeping-service/v3/api-docs
+            - name: invoice-service
+              url: /invoice-service/v3/api-docs
+            - name: review-service
+              url: /review-service/v3/api-docs
+        urls-primary-name: auth-service

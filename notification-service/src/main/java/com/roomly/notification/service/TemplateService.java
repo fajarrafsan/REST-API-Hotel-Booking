@@ -56,6 +56,9 @@ public class TemplateService {
 
     @Transactional
     public NotificationTemplateResponse update(Long id, UpdateNotificationTemplateRequest request) {
+        validateNonBlankPatch("titleTemplate", request.getTitleTemplate());
+        validateNonBlankPatch("messageTemplate", request.getMessageTemplate());
+
         NotificationTemplate template = templateRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Template not found with id: " + id));
 
@@ -72,5 +75,11 @@ public class TemplateService {
         NotificationTemplate saved = templateRepository.save(template);
         log.info("[TemplateService] Updated template {}", saved.getId());
         return notificationMapper.toResponse(saved);
+    }
+
+    private void validateNonBlankPatch(String fieldName, String value) {
+        if (value != null && value.isBlank()) {
+            throw new BadRequestException(fieldName + " must not be blank when provided");
+        }
     }
 }

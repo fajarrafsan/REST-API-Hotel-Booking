@@ -26,8 +26,9 @@ import lombok.extern.slf4j.Slf4j;
  * pola per tipe kamar. Misalnya Standard Room → beberapa unit, Presidential
  * Suite → satu unit eksklusif.</p>
  *
- * <p>Hanya berjalan jika tabel {@code room_units} masih kosong. Kamar dengan
- * tipe yang tidak dikenal akan dilewati (logged as warning).</p>
+ * <p>Menambah hanya nomor unit yang belum pernah ada, termasuk unit berstatus
+ * DELETED, agar unique constraint tidak dilanggar saat seeder dijalankan ulang.
+ * Kamar dengan tipe yang tidak dikenal akan dilewati (logged as warning).</p>
  */
 @Component
 @ConditionalOnProperty(name = "app.seeder.enabled", havingValue = "true")
@@ -45,11 +46,6 @@ public class RoomUnitSeeder implements CommandLineRunner {
      */
     @Override
     public void run(String... args) {
-        if (roomUnitRepository.count() > 0) {
-            log.info("[Seeder] Room units already exist, skipping");
-            return;
-        }
-
         List<Map<String, Object>> roomRows = jdbcTemplate.queryForList(
                 "SELECT id, room_name, hotel_id FROM rooms ORDER BY hotel_id, id");
 
@@ -71,6 +67,10 @@ public class RoomUnitSeeder implements CommandLineRunner {
             if (seeds == null) continue;
 
             for (UnitSeed s : seeds) {
+                if (roomUnitRepository.existsByRoom_IdAndRoomNumberIgnoreCase(
+                        roomId, s.roomNumber)) {
+                    continue;
+                }
                 allUnits.add(RoomUnit.builder()
                         .room(roomEntity)
                         .roomNumber(s.roomNumber)
@@ -81,7 +81,9 @@ public class RoomUnitSeeder implements CommandLineRunner {
             }
         }
 
-        roomUnitRepository.saveAll(allUnits);
+        if (!allUnits.isEmpty()) {
+            roomUnitRepository.saveAll(allUnits);
+        }
         log.info("[Seeder] Seeded {} room units across {} rooms", allUnits.size(), roomRows.size());
     }
 
@@ -109,6 +111,7 @@ public class RoomUnitSeeder implements CommandLineRunner {
             case "Prawira Suite" -> prawiraSuiteUnits();
             case "Prambanan Suite" -> prambananSuiteUnits();
             case "Garden Villa" -> gardenVillaUnits();
+            case "Ocean Villa" -> oceanVillaUnits();
             case "Pool Villa" -> poolVillaUnits();
             case "Beach Villa" -> beachVillaUnits();
             case "Royal Villa" -> royalVillaUnits();
@@ -315,6 +318,14 @@ public class RoomUnitSeeder implements CommandLineRunner {
                 new UnitSeed("V03", 1, RoomUnitStatus.AVAILABLE, ""),
                 new UnitSeed("V04", 1, RoomUnitStatus.AVAILABLE, ""),
                 new UnitSeed("V05", 1, RoomUnitStatus.AVAILABLE, ""));
+    }
+
+    private static List<UnitSeed> oceanVillaUnits() {
+        return List.of(
+                new UnitSeed("OV01", 1, RoomUnitStatus.AVAILABLE, "Oceanfront villa"),
+                new UnitSeed("OV02", 1, RoomUnitStatus.AVAILABLE, ""),
+                new UnitSeed("OV03", 1, RoomUnitStatus.AVAILABLE, "Private deck"),
+                new UnitSeed("OV04", 1, RoomUnitStatus.AVAILABLE, ""));
     }
 
     private static List<UnitSeed> poolVillaUnits() {

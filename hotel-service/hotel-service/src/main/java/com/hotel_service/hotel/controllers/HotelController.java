@@ -24,6 +24,7 @@ import com.hotel_service.hotel.dto.request.CreateHotelRequest;
 import com.hotel_service.hotel.dto.request.UpdateHotelRequest;
 import com.hotel_service.hotel.dto.response.HotelResponse;
 import com.hotel_service.hotel.models.HotelStatus;
+import com.hotel_service.hotel.models.PropertyType;
 import com.hotel_service.hotel.services.inter.HotelService;
 
 import jakarta.validation.Valid;
@@ -77,14 +78,15 @@ public class HotelController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String city,
             @RequestParam(required = false) HotelStatus status,
+            @RequestParam(required = false) PropertyType propertyType,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
             @RequestParam(defaultValue = "desc") String direction) {
 
         log.debug(
-                "[HotelController] Fetching hotels. Filters -> keyword: '{}', city: '{}', status: '{}'. Pagination -> page: {}, size: {}, sortBy: {}, direction: {}",
-                keyword, city, status, page, size, sortBy, direction);
+                "[HotelController] Fetching hotels. Filters -> keyword: '{}', city: '{}', status: '{}', propertyType: '{}'. Pagination -> page: {}, size: {}, sortBy: {}, direction: {}",
+                keyword, city, status, propertyType, page, size, sortBy, direction);
 
         Sort sort = direction.equalsIgnoreCase("asc")
                 ? Sort.by(sortBy).ascending()
@@ -92,7 +94,8 @@ public class HotelController {
 
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        Page<HotelResponse> response = hotelService.getAllHotels(keyword, city, status, pageable);
+        Page<HotelResponse> response = hotelService.getAllHotels(
+                keyword, city, status, propertyType, pageable);
 
         PagedModel<HotelResponse> pagedModel = new PagedModel<>(response);
 

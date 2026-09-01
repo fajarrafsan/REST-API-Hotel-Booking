@@ -1,162 +1,100 @@
 package com.hotel_service.hotel.seeder;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-import com.hotel_service.common.util.ImageHashUtil;
 import com.hotel_service.hotel.models.Hotel;
 import com.hotel_service.hotel.models.HotelImage;
 import com.hotel_service.hotel.repository.HotelImageRepository;
 import com.hotel_service.hotel.repository.HotelRepository;
-import com.hotel_service.hotel.services.CloudinaryService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+/**
+ * Seeds one dependable, locally-served primary image for every demo hotel.
+ *
+ * <p>The image files live in the frontend's {@code public/images/seed} folder,
+ * so development and production builds do not depend on a personal host folder,
+ * Cloudinary credentials, or an external hotlink. Existing hotel images are
+ * preserved.</p>
+ */
 @Component
 @Order(2)
 @RequiredArgsConstructor
 @Slf4j
 public class HotelImageSeeder implements CommandLineRunner {
 
+    private static final Map<String, String> IMAGE_BY_HOTEL = Map.ofEntries(
+            Map.entry("Hotel Mulia Senayan Jakarta", "/images/seed/hotels/mulia.jpg"),
+            Map.entry("AYANA Resort Bali", "/images/seed/hotels/ayana.jpg"),
+            Map.entry("Hotel Tentrem Yogyakarta", "/images/seed/hotels/tentrem.jpg"),
+            Map.entry("JW Marriott Hotel Medan", "/images/seed/hotels/marriott-medan.jpg"),
+            Map.entry("The Westin Surabaya", "/images/seed/hotels/westin-surabaya.jpg"),
+            Map.entry("The Oberoi Beach Resort Lombok", "/images/seed/hotels/oberoi-lombok.jpg"),
+            Map.entry("Plataran Borobudur Resort & Spa", "/images/seed/hotels/plataran-borobudur.jpg"),
+            Map.entry("Aston Makassar Hotel & Convention Center", "/images/seed/hotels/aston-makassar.jpg"),
+            Map.entry("Hotel Indonesia Kempinski Jakarta", "/images/seed/hotels/kempinski-jakarta.jpg"),
+            Map.entry("Maya Ubud Resort & Spa", "/images/seed/hotels/maya-ubud.jpg"),
+            Map.entry("Arunika Heritage Bandung", "/images/seed/hotels/arunika-bandung.png"),
+            Map.entry("Samudra Nusa Resort Belitung", "/images/seed/hotels/samudra-belitung.png"),
+            Map.entry("Mahakam Riverside Hotel Samarinda", "/images/seed/hotels/mahakam-samarinda.png"),
+            Map.entry("Tanjung Bunga Hotel Manado", "/images/seed/hotels/tanjung-bunga-manado.png"),
+            Map.entry("Pusako Minang Hotel Bukittinggi", "/images/seed/hotels/pusako-bukittinggi.png"),
+            Map.entry("Cendana Kupang Seaside Hotel", "/images/seed/hotels/cendana-kupang.png"),
+            Map.entry("Ambon Bay Retreat", "/images/seed/hotels/ambon-bay.png"),
+            Map.entry("Cenderawasih Jayapura Hotel", "/images/seed/hotels/cenderawasih-jayapura.png"),
+            Map.entry("Borneo Equator Hotel Pontianak", "/images/seed/hotels/borneo-pontianak.png"),
+            Map.entry("Sriwijaya Riverside Palembang", "/images/seed/hotels/sriwijaya-palembang.png"),
+            Map.entry("Krakatau View Hotel Bandar Lampung", "/images/seed/hotels/krakatau-lampung.png"),
+            Map.entry("Batam Marina Suites", "/images/seed/hotels/batam-marina.png"),
+            Map.entry("Adikara Solo Heritage", "/images/seed/hotels/adikara-solo.png"),
+            Map.entry("Malang Highland Resort", "/images/seed/hotels/malang-highland.png"),
+            Map.entry("Ijen Banyuwangi Garden Resort", "/images/seed/hotels/ijen-banyuwangi.png"),
+            Map.entry("Spice Island Hotel Ternate", "/images/seed/hotels/spice-island-ternate.png"),
+            Map.entry("Coral Bay Hotel Kendari", "/images/seed/hotels/coral-bay-kendari.png"),
+            Map.entry("Serambi Aceh Grand Hotel", "/images/seed/hotels/serambi-aceh.png"),
+            Map.entry("Lancang Kuning Hotel Pekanbaru", "/images/seed/hotels/lancang-kuning-pekanbaru.png"),
+            Map.entry("Mandalika Sagara Villas", "/images/seed/hotels/mandalika-sagara.png"));
+
     private final HotelImageRepository hotelImageRepository;
     private final HotelRepository hotelRepository;
-    private final CloudinaryService cloudinaryService;
-
-    @Value("${app.seeder.image.base-path}")
-    private String imageBasePath;
 
     @Override
     public void run(String... args) {
-        if (hotelImageRepository.count() > 0) {
-            return;
-        }
-
-        seedAyanaImages();
-        seedMuliaImages();
-
-        log.info("Seeded hotel images");
-    }
-
-    private void seedAyanaImages() {
-        Optional<Hotel> hotelOpt = hotelRepository.findByName("AYANA Resort Bali");
-        if (hotelOpt.isEmpty()) {
-            log.warn("AYANA Resort Bali not found, skipping image seed");
-            return;
-        }
-
-        Hotel hotelAyana = hotelOpt.get();
-        String hotelFolder = "Ayana hotel";
-        long hotelId = hotelAyana.getId();
-
-        List<ImageData> imageDataList = List.of(
-                new ImageData("licensed-image.jpg", "Pemandangan Tebing dan Laut Teluk Jimbaran AYANA Resort Bali", 1,
-                        true),
-                new ImageData("licensed-image (1).jpg", "Area Sunset di Rock Bar AYANA Resort Bali", 2, false),
-                new ImageData("licensed-image (2).jpg", "Vila Mewah Pemandangan Samudra dengan Kolam Renang Pribadi", 3,
-                        false),
-                new ImageData("licensed-image (3).jpg",
-                        "Kolam Renang Infinity dengan Pemandangan Langsung ke Samudra Hindia", 4, false),
-                new ImageData("licensed-image (6).jpg", "Akses Pantai Eksklusif Kubu Beach AYANA Bali", 5, false));
-
-        List<HotelImage> images = uploadAndBuildImages(hotelAyana, hotelId, hotelFolder, imageDataList);
-        hotelImageRepository.saveAll(images);
-        log.info("Seeded {} images for AYANA Resort Bali", images.size());
-    }
-
-    private void seedMuliaImages() {
-        Optional<Hotel> hotelOpt = hotelRepository.findByName("Hotel Mulia Senayan Jakarta");
-        if (hotelOpt.isEmpty()) {
-            log.warn("Hotel Mulia Senayan Jakarta not found, skipping image seed");
-            return;
-        }
-
-        String hotelFolder = "Mulia Hotel";
-        Path folderPath = Paths.get(imageBasePath, hotelFolder);
-        if (!Files.exists(folderPath)) {
-            log.warn("Mulia image folder not found at: {}, skipping. Add images later and restart.", folderPath);
-            return;
-        }
-
-        Hotel hotelMulia = hotelOpt.get();
-        long hotelId = hotelMulia.getId();
-
-        List<ImageData> imageDataList = List.of(
-                new ImageData("licensed-image (4).jpg", "Tampak luar bangunan Hotel Mulia Senayan Jakarta", 1, true),
-                new ImageData("licensed-image.jpg", "Kamar tidur mewah di Hotel Mulia Senayan Jakarta", 2, false),
-                new ImageData("images.jpg", "Restoran The Cafe di Hotel Mulia Senayan Jakarta", 3, false),
-                new ImageData("licensed-image (1).jpg", "Kolam renang outdoor di Hotel Mulia Senayan Jakarta", 4,
-                        false));
-
-        List<HotelImage> images = uploadAndBuildImages(hotelMulia, hotelId, hotelFolder, imageDataList);
-        hotelImageRepository.saveAll(images);
-        log.info("Seeded {} images for Hotel Mulia Senayan Jakarta", images.size());
-    }
-
-    private List<HotelImage> uploadAndBuildImages(Hotel hotel, long hotelId, String hotelFolder,
-            List<ImageData> imageDataList) {
-        List<HotelImage> images = new ArrayList<>();
-        String cloudinaryFolder = "roomly/hotels/" + hotelId;
-
-        for (ImageData data : imageDataList) {
-            Path filePath = Paths.get(imageBasePath, hotelFolder, data.fileName);
-
-            if (!Files.exists(filePath)) {
-                log.warn("Image file not found: {}, skipping", filePath);
+        int seeded = 0;
+        for (Hotel hotel : hotelRepository.findAll()) {
+            if (!hotelImageRepository.findByHotelIdOrderByDisplayOrderAsc(hotel.getId()).isEmpty()) {
                 continue;
             }
 
-            try {
-                byte[] fileBytes = Files.readAllBytes(filePath);
-                String fileHash = ImageHashUtil.computeSha256(fileBytes);
-
-                Map<?, ?> uploadResult = cloudinaryService.uploadImage(fileBytes, cloudinaryFolder);
-                String imageUrl = (String) uploadResult.get("secure_url");
-                String publicId = (String) uploadResult.get("public_id");
-
-                HotelImage image = HotelImage.builder()
-                        .hotel(hotel)
-                        .imageUrl(imageUrl)
-                        .publicId(publicId)
-                        .altText(data.altText)
-                        .displayOrder(data.displayOrder)
-                        .isPrimary(data.isPrimary)
-                        .fileHash(fileHash)
-                        .build();
-
-                images.add(image);
-                log.info("Uploaded {} -> Cloudinary: {}", data.fileName, publicId);
-
-            } catch (IOException e) {
-                log.error("Failed to read or upload image: {}", filePath, e);
+            String imageUrl = IMAGE_BY_HOTEL.get(hotel.getName());
+            if (imageUrl == null) {
+                continue;
             }
+
+            hotelImageRepository.save(HotelImage.builder()
+                    .hotel(hotel)
+                    .imageUrl(imageUrl)
+                    .publicId(null)
+                    .altText("Foto utama " + hotel.getName())
+                    .displayOrder(1)
+                    .isPrimary(true)
+                    .fileHash(null)
+                    .build());
+
+            if (hotel.getThumbnailUrl() == null
+                    || hotel.getThumbnailUrl().isBlank()
+                    || hotel.getThumbnailUrl().contains("images.unsplash.com")) {
+                hotel.setThumbnailUrl(imageUrl);
+                hotelRepository.save(hotel);
+            }
+            seeded++;
         }
 
-        return images;
-    }
-
-    private static class ImageData {
-        final String fileName;
-        final String altText;
-        final int displayOrder;
-        final boolean isPrimary;
-
-        ImageData(String fileName, String altText, int displayOrder, boolean isPrimary) {
-            this.fileName = fileName;
-            this.altText = altText;
-            this.displayOrder = displayOrder;
-            this.isPrimary = isPrimary;
-        }
+        log.info("Seeded local primary images for {} hotels", seeded);
     }
 }

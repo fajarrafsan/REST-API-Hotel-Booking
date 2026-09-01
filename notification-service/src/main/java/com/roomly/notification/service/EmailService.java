@@ -13,6 +13,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.common.messaging.EventType;
@@ -26,6 +27,8 @@ import com.roomly.notification.repository.NotificationDeliveryLogRepository;
 import com.roomly.notification.repository.NotificationRepository;
 
 import feign.FeignException;
+import jakarta.mail.internet.AddressException;
+import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,12 +54,16 @@ public class EmailService {
      * notification row instead.
      */
     @Async
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void sendAsync(Long notificationId, String toEmail, String subject, String htmlBody) {
         deliver(notificationId, toEmail, subject, htmlBody);
     }
 
-    @Transactional
+    /**
+     * Always use a fresh writable transaction so callers with a read-only TX
+     * (e.g. schedulers) cannot poison delivery-log inserts.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void deliver(Long notificationId, String toEmail, String subject, String htmlBody) {
         if (!properties.getEmail().isEnabled()) {
             log.info("[EmailService] Email delivery disabled, skipping notification {}", notificationId);
@@ -92,7 +99,7 @@ public class EmailService {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setFrom(properties.getEmail().getFrom(), properties.getEmail().getFromName());
+            helper.setFrom(resolveFromAddress());
             helper.setTo(toEmail);
             helper.setSubject(subject);
             helper.setText(wrapInLayout(subject, htmlBody), true);
@@ -176,6 +183,34 @@ public class EmailService {
             notification.setFailureReason(null);
             notificationRepository.save(notification);
         });
+    }
+
+    /**
+     * Builds the From header from {@code MAIL_FROM} / {@code MAIL_FROM_NAME}.
+     *
+     * <p>Wrapping the configured display name around the configured address
+     * blindly breaks the moment {@code MAIL_FROM} already carries one — a value
+     * like {@code Roomly Support <no-reply@example.com>} produced the nested
+     * {@code Name <Name <addr>>} that Jakarta Mail rejects, and every single
+     * email then failed and retried forever. Parse the address out first and
+     * keep the configured display name.
+     */
+    private InternetAddress resolveFromAddress() throws AddressException, UnsupportedEncodingException {
+        return buildFromAddress(properties.getEmail().getFrom(), properties.getEmail().getFromName());
+    }
+
+    static InternetAddress buildFromAddress(String configuredFrom, String configuredName)
+            throws AddressException, UnsupportedEncodingException {
+        InternetAddress parsed = new InternetAddress(configuredFrom.trim());
+        String address = parsed.getAddress();
+        String personal = configuredName != null && !configuredName.isBlank()
+                ? configuredName
+                : parsed.getPersonal();
+
+        if (personal == null || personal.isBlank()) {
+            return new InternetAddress(address);
+        }
+        return new InternetAddress(address, personal, "UTF-8");
     }
 
     private DeliveryStatus resolveFailureStatus(Long notificationId) {

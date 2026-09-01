@@ -8,6 +8,7 @@ public final class RoutingKeys {
     public static final String BOOKING_CONFIRMED = "booking.confirmed";
     public static final String BOOKING_CANCELLED = "booking.cancelled";
     public static final String BOOKING_EXPIRED = "booking.expired";
+    public static final String BOOKING_NO_SHOW = "booking.noshow";
 
     public static final String PAYMENT_CREATED = "payment.created";
     public static final String PAYMENT_SUCCESS = "payment.success";

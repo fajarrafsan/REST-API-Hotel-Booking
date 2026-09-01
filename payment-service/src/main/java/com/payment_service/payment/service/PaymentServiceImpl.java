@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.common.security.jwt.UserPrincipal;
 import com.payment_service.client.dto.BookingSnapshotResponse;
 import com.payment_service.exception.BadRequestException;
+import com.payment_service.exception.GatewayTransactionNotFoundException;
 import com.payment_service.exception.WebhookProcessingException;
 import com.payment_service.payment.dto.CreatePaymentRequest;
 import com.payment_service.payment.dto.CreatePaymentResponse;
@@ -150,6 +151,33 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    public PaymentResponse syncStatusFromGateway(Long paymentId) {
+        Payment payment = mutationService.getPaymentOrThrow(paymentId);
+        accessGuard.validatePaymentOwnership(payment);
+
+        if (mutationService.isTerminalStatus(payment.getStatus())) {
+            log.info("[PaymentService] Skipping gateway status sync for paymentId {} (already {})",
+                    paymentId, payment.getStatus());
+            return paymentMapper.toResponse(payment);
+        }
+
+        log.info("[PaymentService] Actively polling Midtrans for status of paymentId: {} (order: {})",
+                paymentId, payment.getOrderId());
+        PaymentWebhookRequest statusResult;
+        try {
+            statusResult = gatewayClient.checkStatus(payment);
+        } catch (GatewayTransactionNotFoundException ex) {
+            // The guest has the payment page open but has not chosen a method yet.
+            // Reporting the current (still pending) payment keeps the checkout
+            // screen honest; answering 502 made every unpaid booking look broken.
+            log.info("[PaymentService] Gateway has no transaction yet for paymentId {}; leaving it {}",
+                    paymentId, payment.getStatus());
+            return paymentMapper.toResponse(payment);
+        }
+        return handleWebhook(statusResult);
+    }
+
+    @Override
     public PaymentResponse cancel(Long paymentId) {
         log.info("[PaymentService] Manual cancel requested for paymentId: {}", paymentId);
         Payment payment = mutationService.getPaymentOrThrow(paymentId);
@@ -191,18 +219,41 @@ public class PaymentServiceImpl implements PaymentService {
         }
     }
 
+    /**
+     * Refunds a PAID payment via Midtrans.
+     * <ul>
+     *   <li><b>Internal</b> ({@code /api/internal/...}): used by booking cancel; no booking-status guard
+     *       (booking may still be active until refund sync sets CANCELLED).</li>
+     *   <li><b>Staff</b> ({@code /api/payments/.../refund}): booking must already be CANCELLED/EXPIRED/NO_SHOW,
+     *       unless ADMIN sends {@code force=true} with a reason.</li>
+     * </ul>
+     */
     @Override
     public PaymentResponse refund(Long paymentId, RefundPaymentRequest request) {
         log.info("[PaymentService] Refund requested for paymentId: {} (Amount: {})", paymentId, request.getAmount());
-        if (!accessGuard.isInternalRequest()) {
-            accessGuard.requireStaffActor("refund payments");
+        boolean internal = accessGuard.isInternalRequest();
+        UserPrincipal staffActor = null;
+        if (!internal) {
+            staffActor = accessGuard.requireStaffActor("refund payments");
         }
 
         Payment payment = mutationService.getPaymentOrThrow(paymentId);
+        if (!internal) {
+            accessGuard.validatePaymentOwnership(payment, staffActor);
+        }
         if (payment.getStatus() != PaymentStatus.PAID) {
             log.warn("[PaymentService] Refund forbidden. Payment ID: {} is in {} state (expected PAID)", paymentId,
                     payment.getStatus());
             throw new BadRequestException("Only PAID payments can be refunded");
+        }
+
+        if (!internal) {
+            BookingSnapshotResponse booking = bookingSupport.loadBookingOrThrow(payment.getBookingId());
+            bookingSupport.assertStaffRefundAllowed(
+                    booking,
+                    request.getForce(),
+                    request.getReason(),
+                    staffActor.getRole());
         }
 
         log.debug("[PaymentService] Calling Midtrans refund endpoint for Order: {}", payment.getOrderId());

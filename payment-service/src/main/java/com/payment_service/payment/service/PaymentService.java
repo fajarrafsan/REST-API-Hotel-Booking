@@ -22,6 +22,13 @@ public interface PaymentService {
 
     PaymentResponse handleWebhook(PaymentWebhookRequest request);
 
+    /**
+     * Actively pulls the current status from Midtrans and applies it the same
+     * way a webhook would — lets a client resolve payment status without a
+     * publicly reachable webhook URL (e.g. local dev without a tunnel).
+     */
+    PaymentResponse syncStatusFromGateway(Long paymentId);
+
     PaymentResponse cancel(Long paymentId);
 
     PaymentResponse refund(Long paymentId, RefundPaymentRequest request);

@@ -18,12 +18,7 @@ import com.roomly.invoice.service.InvoiceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Manual generation hooks. The normal path is the PAYMENT_SUCCESS event; these
- * exist so an invoice missed during an outage can be replayed without touching
- * the broker. Both are idempotent and return the existing invoice if one was
- * already issued for the booking.
- */
+
 @Slf4j
 @RestController
 @RequestMapping("/api/internal/invoices")

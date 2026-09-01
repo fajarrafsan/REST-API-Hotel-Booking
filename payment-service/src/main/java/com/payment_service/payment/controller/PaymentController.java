@@ -1,6 +1,7 @@
 package com.payment_service.payment.controller;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -59,6 +60,14 @@ public class PaymentController {
                 return ResponseFactory.ok("Payment retrieved successfully", response);
         }
 
+        @PostMapping("/{paymentId}/sync-status")
+        public ResponseEntity<ApiResponse<PaymentResponse>> syncStatus(@PathVariable Long paymentId) {
+                log.info("[PaymentController] Request to sync payment status from gateway for paymentId: {}", paymentId);
+                PaymentResponse response = paymentService.syncStatusFromGateway(paymentId);
+                log.info("[PaymentController] Synced status for paymentId: {} -> {}", paymentId, response.getStatus());
+                return ResponseFactory.ok("Payment status synced successfully", response);
+        }
+
         @PostMapping("/webhook")
         public ResponseEntity<WebhookAckResponse> webhook(@RequestBody PaymentWebhookRequest request) {
                 log.info("[PaymentController] Received Midtrans webhook callback. OrderId: {}, Status: {}",
@@ -103,6 +112,7 @@ public class PaymentController {
         }
 
         @PostMapping("/{paymentId}/cancel")
+        @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'CUSTOMER')")
         public ResponseEntity<ApiResponse<PaymentResponse>> cancel(@PathVariable Long paymentId) {
                 log.info("[PaymentController] Request received to cancel payment for ID: {}", paymentId);
                 PaymentResponse response = paymentService.cancel(paymentId);

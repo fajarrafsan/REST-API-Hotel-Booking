@@ -18,7 +18,7 @@ public class HousekeepingInternalController {
     @PostMapping("/tasks")
     public HousekeepingTaskResponse createAutoTask(@RequestBody CreateHousekeepingTaskRequest request) {
         log.info("[HousekeepingInternalController] Internal REST request to automatically create housekeeping task for room unit ID: {}", request.getRoomUnitId());
-        HousekeepingTaskResponse response = housekeepingService.createTask(request);
+        HousekeepingTaskResponse response = housekeepingService.createInternalTask(request);
         log.info("[HousekeepingInternalController] Automatically created housekeeping task ID: {}", response.getId());
         return response;
     }

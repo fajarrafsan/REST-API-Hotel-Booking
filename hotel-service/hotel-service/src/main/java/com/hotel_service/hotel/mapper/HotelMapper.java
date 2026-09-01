@@ -6,6 +6,7 @@ import com.hotel_service.hotel.dto.request.CreateHotelRequest;
 import com.hotel_service.hotel.dto.request.UpdateHotelRequest;
 import com.hotel_service.hotel.dto.response.HotelResponse;
 import com.hotel_service.hotel.models.Hotel;
+import com.hotel_service.hotel.models.PropertyType;
 
 @Component
 public class HotelMapper {
@@ -30,6 +31,7 @@ public class HotelMapper {
                 .checkInTime(request.getCheckInTime())
                 .checkOutTime(request.getCheckOutTime())
                 .thumbnailUrl(request.getThumbnailUrl())
+                .propertyType(request.getPropertyType() != null ? request.getPropertyType() : PropertyType.HOTEL)
                 .build();
 
     }
@@ -53,6 +55,9 @@ public class HotelMapper {
         hotel.setCheckInTime(request.getCheckInTime());
         hotel.setCheckOutTime(request.getCheckOutTime());
         hotel.setThumbnailUrl(request.getThumbnailUrl());
+        if (request.getPropertyType() != null) {
+            hotel.setPropertyType(request.getPropertyType());
+        }
         hotel.setStatus(request.getStatus());
 
     }
@@ -79,6 +84,7 @@ public class HotelMapper {
                 .checkInTime(hotel.getCheckInTime())
                 .checkOutTime(hotel.getCheckOutTime())
                 .thumbnailUrl(hotel.getThumbnailUrl())
+                .propertyType(hotel.getPropertyType() != null ? hotel.getPropertyType() : PropertyType.HOTEL)
                 .status(hotel.getStatus())
                 .createdAt(hotel.getCreatedAt())
                 .updatedAt(hotel.getUpdatedAt())

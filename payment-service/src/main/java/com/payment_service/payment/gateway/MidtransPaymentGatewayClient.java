@@ -16,7 +16,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.payment_service.config.MidtransProperties;
 import com.payment_service.exception.ExternalServiceException;
+import com.payment_service.exception.GatewayTransactionNotFoundException;
 import com.payment_service.payment.dto.CreatePaymentRequest;
+import com.payment_service.payment.dto.PaymentWebhookRequest;
 import com.payment_service.payment.dto.RefundPaymentRequest;
 import com.payment_service.payment.models.Payment;
 
@@ -73,6 +75,49 @@ public class MidtransPaymentGatewayClient implements PaymentGatewayClient {
             throw ex;
         } catch (Exception ex) {
             throw new ExternalServiceException("Failed to create Midtrans transaction: " + ex.getMessage());
+        }
+    }
+
+    @Override
+    public PaymentWebhookRequest checkStatus(Payment payment) {
+        try {
+            RestClient client = buildClient(properties.apiBaseUrl());
+
+            log.info("[Midtrans] Pulling transaction status for orderId={}", payment.getOrderId());
+
+            String responseBody = client.get()
+                    .uri("/v2/{orderId}/status", payment.getOrderId())
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                        String errorBody = new String(res.getBody().readAllBytes(), StandardCharsets.UTF_8);
+                        log.error("[Midtrans] Status check failed status={} body={}",
+                                res.getStatusCode().value(), errorBody);
+                        throw new ExternalServiceException(
+                                "Midtrans status check failed " + res.getStatusCode().value() + ": " + errorBody);
+                    })
+                    .body(String.class);
+
+            PaymentWebhookRequest result = objectMapper.readValue(responseBody, PaymentWebhookRequest.class);
+
+            // Midtrans answers "transaction not found" with HTTP 200 and an error
+            // status_code embedded in the body, not an HTTP error — so a missing
+            // order_id is the signal, not the HTTP status.
+            if (result.getOrderId() == null || result.getOrderId().isBlank()) {
+                // Expected while the guest has a Snap token but has not picked a
+                // payment method yet: Midtrans only records a transaction at that
+                // point. Distinct from a gateway failure so the checkout screen can
+                // keep saying "waiting for payment" instead of "status check failed".
+                log.info("[Midtrans] No transaction recorded yet for orderId={} (response: {})",
+                        payment.getOrderId(), responseBody);
+                throw new GatewayTransactionNotFoundException(
+                        "Midtrans has no record of this transaction yet: " + responseBody);
+            }
+
+            return result;
+        } catch (ExternalServiceException | GatewayTransactionNotFoundException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new ExternalServiceException("Failed to check Midtrans transaction status: " + ex.getMessage());
         }
     }
 

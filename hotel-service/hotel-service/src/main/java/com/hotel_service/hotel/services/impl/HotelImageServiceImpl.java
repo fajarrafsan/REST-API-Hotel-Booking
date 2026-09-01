@@ -111,6 +111,9 @@ public class HotelImageServiceImpl implements HotelImageService {
             }
 
             hotelRedisService.deleteHotelImages(hotelId);
+            if (!hasPrimary && !responses.isEmpty()) {
+                syncHotelThumbnail(hotel, responses.get(0).getImageUrl());
+            }
 
             log.info("[HotelImageService] Successfully completed upload of {} image(s) to hotel ID: {}",
                     responses.size(), hotelId);
@@ -165,6 +168,9 @@ public class HotelImageServiceImpl implements HotelImageService {
 
         HotelImage saved = hotelImageRepository.save(image);
         hotelRedisService.deleteHotelImages(image.getHotel().getId());
+        if (Boolean.TRUE.equals(saved.getIsPrimary())) {
+            syncHotelThumbnail(saved.getHotel(), saved.getImageUrl());
+        }
 
         log.info("[HotelImageService] Successfully updated metadata for image ID: {}", imageId);
         return hotelImageMapper.toResponse(saved);
@@ -182,6 +188,7 @@ public class HotelImageServiceImpl implements HotelImageService {
         HotelImage saved = hotelImageRepository.save(selected);
 
         hotelRedisService.deleteHotelImages(selected.getHotel().getId());
+        syncHotelThumbnail(saved.getHotel(), saved.getImageUrl());
 
         log.info("[HotelImageService] Successfully set image ID: {} as primary for hotel ID: {}", imageId, selected.getHotel().getId());
         return hotelImageMapper.toResponse(saved);
@@ -206,9 +213,9 @@ public class HotelImageServiceImpl implements HotelImageService {
 
         log.info("[HotelImageService] Successfully deleted image ID: {} from database", imageId);
 
-        if (usageCount <= 1) {
+        if (publicId != null && !publicId.isBlank() && usageCount <= 1) {
             cloudinaryService.deleteImage(publicId);
-        } else {
+        } else if (publicId != null && !publicId.isBlank()) {
             log.info("[HotelImageService] Skipped Cloudinary deletion. publicId {} still referenced by other record(s)", publicId);
         }
 
@@ -326,7 +333,17 @@ public class HotelImageServiceImpl implements HotelImageService {
             HotelImage firstImage = remainingImages.get(0);
             firstImage.setIsPrimary(true);
             hotelImageRepository.save(firstImage);
+            syncHotelThumbnail(firstImage.getHotel(), firstImage.getImageUrl());
             log.info("[HotelImageService] Automatically set image ID: {} as the new primary for hotel ID: {}", firstImage.getId(), hotelId);
+        } else {
+            hotelRepository.findById(hotelId).ifPresent(hotel -> syncHotelThumbnail(hotel, null));
         }
+    }
+
+    private void syncHotelThumbnail(Hotel hotel, String imageUrl) {
+        hotel.setThumbnailUrl(imageUrl);
+        hotelRepository.save(hotel);
+        hotelRedisService.deleteHotelById(hotel.getId());
+        hotelRedisService.deleteHotelSearchCache();
     }
 }

@@ -31,6 +31,7 @@ public class RoomUnitMapper {
         return RoomUnitResponse.builder()
                 .id(unit.getId())
                 .roomId(resolvedRoomId)
+                .hotelId(unit.getRoom().getHotelId())
                 .roomName(resolvedRoomName)
                 .roomNumber(unit.getRoomNumber())
                 .floor(unit.getFloor())

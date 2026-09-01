@@ -4,6 +4,7 @@ import com.common.exception.ApiErrorResponse;
 import com.roomly.housekeeping.dto.request.CreateHousekeepingTaskRequest;
 import com.roomly.housekeeping.dto.request.UpdateHousekeepingTaskRequest;
 import com.roomly.housekeeping.dto.response.HousekeepingTaskResponse;
+import com.roomly.housekeeping.model.Status;
 import com.roomly.housekeeping.service.HousekeepingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -18,12 +19,25 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/housekeeping")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
 public class HousekeepingController {
 
     private final HousekeepingService housekeepingService;
 
+    @GetMapping("/tasks")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'HOUSEKEEPING', 'MAINTENANCE')")
+    public ResponseEntity<List<HousekeepingTaskResponse>> getTasks(
+            @RequestParam(required = false) Status status,
+            @RequestParam(required = false) Long hotelId,
+            @RequestParam(required = false) Long assignedToUserId
+    ) {
+        log.info(
+                "[HousekeepingController] Listing tasks. Status: {}, hotel ID: {}, assigned user ID: {}",
+                status, hotelId, assignedToUserId);
+        return ResponseEntity.ok(housekeepingService.getTasks(status, hotelId, assignedToUserId));
+    }
+
     @PostMapping("/tasks")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST')")
     public ResponseEntity<HousekeepingTaskResponse> createTask(
             @Valid @RequestBody CreateHousekeepingTaskRequest request
     ) {
@@ -34,6 +48,7 @@ public class HousekeepingController {
     }
 
     @GetMapping("/room-units/{roomUnitId}/tasks")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'HOUSEKEEPING', 'MAINTENANCE')")
     public ResponseEntity<List<HousekeepingTaskResponse>> getTasksByRoomUnitId(
             @PathVariable Long roomUnitId
     ) {
@@ -44,6 +59,7 @@ public class HousekeepingController {
     }
 
     @GetMapping("/tasks/pending")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'HOUSEKEEPING', 'MAINTENANCE')")
     public ResponseEntity<List<HousekeepingTaskResponse>> getPendingTasks() {
         log.info("[HousekeepingController] REST request to fetch all pending housekeeping tasks");
         List<HousekeepingTaskResponse> response = housekeepingService.getPendingTasks();
@@ -52,6 +68,7 @@ public class HousekeepingController {
     }
 
     @PatchMapping("/tasks/{taskId}/start")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HOUSEKEEPING', 'MAINTENANCE')")
     public ResponseEntity<HousekeepingTaskResponse> startTask(
             @PathVariable Long taskId,
             @RequestParam(required = false) Long assignedToUserId
@@ -63,6 +80,7 @@ public class HousekeepingController {
     }
 
     @PatchMapping("/tasks/{taskId}/complete")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HOUSEKEEPING', 'MAINTENANCE')")
     public ResponseEntity<HousekeepingTaskResponse> completeTask(
             @PathVariable Long taskId
     ) {
@@ -73,6 +91,7 @@ public class HousekeepingController {
     }
 
     @PatchMapping("/tasks/{taskId}/cancel")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST')")
     public ResponseEntity<HousekeepingTaskResponse> cancelTask(
             @PathVariable Long taskId
     ) {
@@ -83,6 +102,7 @@ public class HousekeepingController {
     }
 
     @PatchMapping("/tasks/{taskId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST')")
     public ResponseEntity<HousekeepingTaskResponse> updateTask(
             @PathVariable Long taskId,
             @RequestBody UpdateHousekeepingTaskRequest request

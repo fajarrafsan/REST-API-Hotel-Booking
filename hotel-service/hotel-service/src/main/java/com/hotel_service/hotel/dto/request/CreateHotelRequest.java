@@ -2,6 +2,8 @@ package com.hotel_service.hotel.dto.request;
 
 import java.time.LocalTime;
 
+import com.hotel_service.hotel.models.PropertyType;
+
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -70,5 +72,8 @@ public class CreateHotelRequest {
 
     @Size(max = 255)
     private String thumbnailUrl;
-    
+
+    /** Defaults to HOTEL when omitted. */
+    private PropertyType propertyType;
+
 }

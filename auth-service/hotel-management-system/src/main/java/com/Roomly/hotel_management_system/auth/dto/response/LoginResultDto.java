@@ -1,7 +1,5 @@
 package com.Roomly.hotel_management_system.auth.dto.response;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -20,10 +18,8 @@ public class LoginResultDto {
     
     private AuthResponseDto user;
 
-    @JsonIgnore
     private String accessToken;
 
-    @JsonIgnore
     private String refreshToken;
     
 }

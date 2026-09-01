@@ -6,8 +6,10 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.common.exception.ApiErrorResponse;
@@ -54,6 +56,45 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.badRequest()
                 .body(buildErrorResponse(HttpStatus.BAD_REQUEST, "Validation failed", errors, request));
+    }
+
+    /**
+     * A {@code @PreAuthorize} denial reaches the advice as an
+     * {@link AccessDeniedException}; without this it fell through to the generic
+     * handler and a staff member without the right role got a 500 instead of a
+     * 403 — which the front end reads as a broken service rather than a
+     * permission problem.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccessDenied(
+            AccessDeniedException ex,
+            HttpServletRequest request) {
+
+        log.warn("[GlobalExceptionHandler] 403 Forbidden at {}: {}", request.getRequestURI(), ex.getMessage());
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(buildErrorResponse(
+                        HttpStatus.FORBIDDEN,
+                        "Access denied. You don't have permission to access this resource.",
+                        null,
+                        request));
+    }
+
+    /**
+     * A path variable that is not a number (a typo, or a client hitting
+     * /api/bookings/my instead of /me) used to surface as a 500 through the
+     * generic handler, which reads as a broken service instead of a bad URL.
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiErrorResponse> handleTypeMismatch(
+                    MethodArgumentTypeMismatchException ex,
+                    HttpServletRequest request) {
+            return ResponseEntity.badRequest()
+                            .body(buildErrorResponse(
+                                            HttpStatus.BAD_REQUEST,
+                                            "Invalid value for '" + ex.getName() + "' in the request path or query",
+                                            null,
+                                            request));
     }
 
     @ExceptionHandler(Exception.class)

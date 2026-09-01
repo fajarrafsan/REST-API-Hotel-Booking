@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import com.hotel_service.hotel.models.Facility;
 import com.hotel_service.hotel.models.Hotel;
 import com.hotel_service.hotel.models.HotelFacility;
+import com.hotel_service.hotel.models.HotelStatus;
 import com.hotel_service.hotel.repository.FacilityRepository;
 import com.hotel_service.hotel.repository.HotelFacilityRepository;
 import com.hotel_service.hotel.repository.HotelRepository;
@@ -29,12 +30,9 @@ public class HotelFacilitySeeder implements CommandLineRunner{
 
     @Override
     public void run(String... args) {
-        if (hotelFacilityRepository.count() > 0) {
-            return;
-        }
-
         seedAllHotelFacilities();
-        log.info("Seeded hotel facilities");
+        seedDefaultFacilitiesForEveryActiveHotel();
+        log.info("Ensured hotel facilities exist for every active hotel");
     }
 
     private void seedAllHotelFacilities() {
@@ -171,6 +169,30 @@ public class HotelFacilitySeeder implements CommandLineRunner{
         log.info("Seeded {} hotel-facility assignments", all.size());
     }
 
+    /**
+     * Gives hotels that are not part of the hand-curated catalog a dependable
+     * baseline facility set. The explicit hotel definitions above already
+     * contain this subset, so the per-relation existence check keeps reruns
+     * idempotent for both old and newly added hotels.
+     */
+    private void seedDefaultFacilitiesForEveryActiveHotel() {
+        String[] defaults = {
+            "Lobby Lounge", "24-Hour Front Desk", "Free Wi-Fi",
+            "Breakfast Buffet", "Room Service", "Swimming Pool",
+            "24-Hour Security", "Restaurant"
+        };
+
+        List<HotelFacility> all = new ArrayList<>();
+        for (Hotel hotel : hotelRepository.findAll()) {
+            if (hotel.getStatus() == HotelStatus.ACTIVE) {
+                all.addAll(seedHotel(hotel.getName(), defaults));
+            }
+        }
+
+        hotelFacilityRepository.saveAll(all);
+        log.info("Seeded {} default hotel-facility assignments", all.size());
+    }
+
     private List<HotelFacility> seedHotel(String hotelName, String... facilityNames) {
         Optional<Hotel> hotelOpt = hotelRepository.findByName(hotelName);
         if (hotelOpt.isEmpty()) {
@@ -188,9 +210,14 @@ public class HotelFacilitySeeder implements CommandLineRunner{
                 continue;
             }
 
+            Facility facility = facilityOpt.get();
+            if (hotelFacilityRepository.existsByHotelIdAndFacilityId(hotel.getId(), facility.getId())) {
+                continue;
+            }
+
             list.add(HotelFacility.builder()
                     .hotel(hotel)
-                    .facility(facilityOpt.get())
+                    .facility(facility)
                     .build());
         }
 

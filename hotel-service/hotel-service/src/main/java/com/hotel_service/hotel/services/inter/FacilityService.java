@@ -12,6 +12,9 @@ public interface FacilityService {
 
     List<FacilityResponse> getAll();
 
+    /** Public catalog: ACTIVE facilities only. */
+    List<FacilityResponse> getAllActive();
+
     FacilityResponse getById(Long id);
 
     FacilityResponse update(Long id, UpdateFacilityRequest request);

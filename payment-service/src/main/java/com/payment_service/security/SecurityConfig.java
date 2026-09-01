@@ -17,6 +17,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import com.common.security.config.CustomAccessDeniedHandler;
 import com.common.security.config.CustomAuthenticationEntryPoint;
 import com.common.security.config.JwtAuthenticationFilter;
 
@@ -34,6 +35,7 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
+    private final CustomAccessDeniedHandler accessDeniedHandler;
     private final InternalTokenFilter internalTokenFilter;
 
     @Bean
@@ -57,18 +59,27 @@ public class SecurityConfig {
             .cors(Customizer.withDefaults())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/actuator/**", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                .requestMatchers(
+                        "/actuator/**",
+                        "/swagger-ui/**",
+                        "/swagger-ui.html",
+                        "/v3/api-docs",
+                        "/v3/api-docs/**")
+                .permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
                 .requestMatchers("/api/internal/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/payments").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/payments/**").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/payments/*/refund").hasAnyRole("ADMIN", "RECEPTIONIST")
+                .requestMatchers(HttpMethod.POST, "/api/payments/*/cancel")
+                .hasAnyRole("ADMIN", "RECEPTIONIST", "CUSTOMER")
                 .requestMatchers("/api/admin/payments/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(internalTokenFilter, JwtAuthenticationFilter.class)
-            .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint));
+            .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint)
+                                .accessDeniedHandler(accessDeniedHandler));
 
         return http.build();
     }

@@ -19,6 +19,7 @@ public class RoomUnitResponse {
 
     private Long id;
     private Long roomId;
+    private Long hotelId;
     private String roomName;
     private String roomNumber;
     private Integer floor;

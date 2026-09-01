@@ -27,14 +27,20 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByStatusOrderByCreatedAtDesc(BookingStatus status);
 
+    List<Booking> findAllByOrderByCreatedAtDesc();
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM Booking b WHERE b.id = :id")
+    Optional<Booking> findByIdForUpdate(@Param("id") Long id);
+
     @Transactional
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints({
             @QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000")
     })
-    @Query("SELECT b FROM Booking b WHERE b.status = :status AND b.holdExpiresAt < :now")
+    @Query("SELECT b FROM Booking b WHERE b.status IN :statuses AND b.holdExpiresAt < :now")
     List<Booking> findExpiredBookings(
-            @Param("status") BookingStatus status,
+            @Param("statuses") List<BookingStatus> statuses,
             @Param("now") LocalDateTime now);
 
     @Query("SELECT b FROM Booking b WHERE b.checkInDate = :date AND b.status IN :statuses")
@@ -46,4 +52,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByCheckOutDateAndStatusIn(
             @Param("date") LocalDate date,
             @Param("statuses") List<BookingStatus> statuses);
+
+    @Query("SELECT b FROM Booking b WHERE b.status = :status AND b.checkOutDate < :today")
+    List<Booking> findNoShowCandidates(
+            @Param("status") BookingStatus status,
+            @Param("today") LocalDate today);
 }

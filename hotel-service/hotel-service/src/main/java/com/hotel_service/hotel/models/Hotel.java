@@ -85,6 +85,11 @@ public class Hotel {
     private String thumbnailUrl;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "property_type", nullable = false, length = 50)
+    @Builder.Default
+    private PropertyType propertyType = PropertyType.HOTEL;
+
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private HotelStatus status;
 

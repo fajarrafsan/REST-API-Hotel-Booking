@@ -15,11 +15,14 @@ public final class RedisKeyPrefix {
         return HOTEL_BY_ID + hotelId;
     }
 
-    public static String hotelSearchKey(String keyword, String city, String status, int page, int size, String sort) {
+    public static String hotelSearchKey(
+            String keyword, String city, String status, String propertyType,
+            int page, int size, String sort) {
         return HOTEL_SEARCH
                 + "kw:" + (keyword == null ? "null" : keyword) + ":"
                 + "city:" + (city == null ? "null" : city) + ":"
                 + "status:" + (status == null ? "null" : status) + ":"
+                + "type:" + (propertyType == null ? "null" : propertyType) + ":"
                 + "page:" + page + ":"
                 + "size:" + size + ":"
                 + "sort:" + sort;
